@@ -1,0 +1,183 @@
+import { Link, useNavigate } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { DropdownMenu } from 'radix-ui'
+import { BookOpen, ChevronRight, ChevronsUpDown, LogOut, PanelLeftClose, PanelLeftOpen, Settings, User as UserIcon, X } from 'lucide-react'
+import { listDevices } from '@/api'
+import { useAuth } from '@/store'
+import { BRAND } from '@/lib/brand'
+import { cn, initials } from '@/lib/utils'
+import { LogoMark } from './Logo'
+import { NAV } from './nav'
+
+/** Text that fades/clips away as the sidebar narrows, instead of jumping. */
+function Fade({ hidden, children, className }: { hidden: boolean; children: React.ReactNode; className?: string }) {
+  return (
+    <span
+      className={cn(
+        'min-w-0 whitespace-nowrap transition-[opacity,transform] duration-200 ease-out',
+        hidden ? 'pointer-events-none -translate-x-1 opacity-0' : 'opacity-100 delay-75',
+        className,
+      )}
+      aria-hidden={hidden || undefined}
+    >
+      {children}
+    </span>
+  )
+}
+
+/**
+ * Sidebar body. `variant="rail"` is the desktop sidebar that collapses to icons;
+ * `variant="drawer"` is the phone/tablet slide-in menu (toggle button closes it).
+ */
+export function SidebarContent({ variant, collapsed = false, onToggle }: { variant: 'rail' | 'drawer'; collapsed?: boolean; onToggle: () => void }) {
+  const user = useAuth((s) => s.user)
+  const { data: devices } = useQuery({ queryKey: ['devices'], queryFn: listDevices })
+  const online = devices?.filter((d) => d.status === 'active').length ?? 0
+  const c = variant === 'rail' && collapsed
+
+  // Desktop rail: clicking anywhere on the sidebar's empty space toggles it (links, buttons and menus keep their own behaviour).
+  // Note React events bubble through portals, so clicks inside the account menu must be excluded too.
+  const onRailClick = (e: React.MouseEvent) => {
+    if (variant !== 'rail') return
+    if ((e.target as HTMLElement).closest('a, button, input, select, [role="menu"], [role="menuitem"], [data-radix-popper-content-wrapper]')) return
+    onToggle()
+  }
+
+  return (
+    <div
+      onClick={onRailClick}
+      className={cn('flex h-full flex-col overflow-hidden bg-forest text-forest-fg', variant === 'rail' && (c ? 'cursor-e-resize' : 'cursor-w-resize'))}
+      title={variant === 'rail' ? (c ? 'Click to expand' : 'Click to collapse') : undefined}
+    >
+      {/* Header: logo + toggle button live inside the sidebar */}
+      <div className={cn('flex items-center gap-2 pt-5 pb-6 transition-[padding] duration-300', c ? 'flex-col px-3' : 'px-4')}>
+        <Link to="/results" className="flex min-w-0 flex-1 items-center gap-2.5" aria-label={`${BRAND.name} home`}>
+          <LogoMark />
+          {!c && (
+            <Fade hidden={c} className="leading-tight">
+              <span className="block text-xs font-semibold">{BRAND.name}</span>
+              <span className="block text-[11px] text-forest-fg/70">{BRAND.tagline}</span>
+            </Fade>
+          )}
+        </Link>
+        <button
+          type="button"
+          onClick={onToggle}
+          className="flex size-8 shrink-0 items-center justify-center rounded-md text-forest-fg/70 transition-colors hover:bg-white/10 hover:text-forest-fg"
+          aria-label={variant === 'drawer' ? 'Close menu' : c ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={variant === 'drawer' ? 'Close menu' : c ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          {variant === 'drawer' ? <X className="size-4" /> : c ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+        </button>
+      </div>
+
+      <div className={cn('h-4 px-4 pb-2 text-[10px] font-semibold tracking-[0.12em] text-forest-fg/60 uppercase transition-opacity duration-200', c && 'opacity-0')}>Platform</div>
+      <nav className="flex flex-col gap-1 px-3">
+        {NAV.filter((n) => !n.superadmin || user?.role === 'superadmin').map((n) => (
+          <Link
+            key={n.to}
+            to={n.to}
+            onClick={variant === 'drawer' ? onToggle : undefined}
+            title={c ? n.label : undefined}
+            className="flex h-9 items-center gap-3 rounded-md border-l-2 border-transparent px-[11px] text-[13px] text-forest-fg/85 transition-colors hover:bg-white/5 hover:text-forest-fg"
+            activeProps={{ className: '!border-gold bg-primary/80 !text-white font-medium' }}
+          >
+            <n.icon className="size-4 shrink-0 opacity-90" />
+            <Fade hidden={c}>{n.label}</Fade>
+          </Link>
+        ))}
+      </nav>
+
+      <div className="mt-auto space-y-3 p-3">
+        <div
+          className={cn('flex items-center justify-between px-1 text-[11px] text-forest-fg/70', c && 'justify-center')}
+          title={c ? `${online} / ${devices?.length ?? '–'} devices online` : undefined}
+        >
+          <span className="flex items-center gap-2">
+            <span className={cn('size-1.5 shrink-0 rounded-full', online ? 'bg-[#8fc46a]' : 'bg-danger')} />
+            {!c && <Fade hidden={c}>Fleet status</Fade>}
+          </span>
+          {!c && (
+            <Fade hidden={c} className="font-semibold text-forest-fg">
+              {online} / {devices?.length ?? '–'} online
+            </Fade>
+          )}
+        </div>
+        <UserMenu compact={c} />
+      </div>
+    </div>
+  )
+}
+
+const ITEM = 'flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 outline-none data-[highlighted]:bg-muted'
+
+const SETTINGS_ITEMS = [
+  { to: '/profile', label: 'Profile', icon: UserIcon },
+  { to: '/docs', label: 'Documentation', icon: BookOpen },
+] as const
+
+function UserMenu({ compact }: { compact: boolean }) {
+  const user = useAuth((s) => s.user)
+  const setUser = useAuth((s) => s.setUser)
+  const navigate = useNavigate()
+  if (!user) return null
+  const full = `${user.firstName} ${user.lastName}`.trim()
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger
+        className={cn(
+          'flex w-full items-center gap-2.5 rounded-lg bg-white/5 text-left transition-[padding] duration-300 hover:bg-white/10',
+          compact ? 'justify-center p-1.5' : 'p-2.5',
+        )}
+        aria-label="Account menu"
+      >
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-forest-fg text-[11px] font-semibold text-forest">{initials(full)}</span>
+        {!compact && (
+          <>
+            <Fade hidden={compact} className="flex-1">
+              <span className="block truncate text-xs font-semibold">{full}</span>
+              <span className="block truncate text-[11px] text-forest-fg/70">{user.email}</span>
+            </Fade>
+            <ChevronsUpDown className="size-4 shrink-0 opacity-70" />
+          </>
+        )}
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          side={compact ? 'right' : 'top'}
+          align={compact ? 'end' : 'start'}
+          sideOffset={8}
+          className="anim-pop z-[60] w-56 rounded-lg border border-border bg-surface p-1 text-sm text-fg shadow-xl"
+        >
+          <DropdownMenu.Label className="px-2 py-1.5 text-[11px] text-fg-muted">Signed in as {user.role}</DropdownMenu.Label>
+          {/* Settings groups account-level pages; add new entries to SETTINGS_ITEMS. */}
+          <DropdownMenu.Sub>
+            <DropdownMenu.SubTrigger className={cn(ITEM, 'data-[state=open]:bg-muted')}>
+              <Settings className="size-4" /> Settings
+              <ChevronRight className="ml-auto size-4 text-fg-muted" />
+            </DropdownMenu.SubTrigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.SubContent sideOffset={6} alignOffset={-4} className="anim-pop z-[61] w-48 rounded-lg border border-border bg-surface p-1 text-sm text-fg shadow-xl">
+                {SETTINGS_ITEMS.map((it) => (
+                  <DropdownMenu.Item key={it.to} onSelect={() => navigate({ to: it.to })} className={ITEM}>
+                    <it.icon className="size-4" /> {it.label}
+                  </DropdownMenu.Item>
+                ))}
+              </DropdownMenu.SubContent>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Sub>
+          <DropdownMenu.Separator className="my-1 h-px bg-border" />
+          <DropdownMenu.Item
+            onSelect={() => {
+              setUser(null)
+              navigate({ to: '/login' })
+            }}
+            className={cn(ITEM, 'text-danger')}
+          >
+            <LogOut className="size-4" /> Sign out
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  )
+}

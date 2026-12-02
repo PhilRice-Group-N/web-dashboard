@@ -1,0 +1,122 @@
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, redirect, ScrollRestoration } from '@tanstack/react-router'
+import { getAnalytics, getResultsSummary, getScan, listDevices, listScans, listSuggestions } from '@/api'
+import { AppShell } from '@/components/layout/AppShell'
+import { NotFound } from '@/components/layout/NotFound'
+import { useAnalytics } from '@/features/analytics/store'
+import { queryClient } from '@/lib/queryClient'
+import { isAuthed, useUi } from '@/store'
+
+/*
+ * Loaders prefetch each page's data into the query cache *before* the route renders.
+ * Combined with view transitions this means pages fade in fully populated instead of
+ * flashing skeletons. Query keys here must match the ones the pages use.
+ */
+const q = queryClient
+const devicesQuery = { queryKey: ['devices'], queryFn: listDevices }
+
+const rootRoute = createRootRoute({
+  component: () => (
+    <>
+      <ScrollRestoration />
+      <Outlet />
+    </>
+  ),
+  notFoundComponent: NotFound,
+})
+
+// ---------- Public ----------
+const landing = createRoute({ getParentRoute: () => rootRoute, path: '/', component: lazyRouteComponent(() => import('@/features/landing/LandingPage')) })
+const about = createRoute({ getParentRoute: () => rootRoute, path: '/about', component: lazyRouteComponent(() => import('@/features/landing/AboutPage')) })
+const login = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/login',
+  validateSearch: (s: Record<string, unknown>): { redirect?: string } => (typeof s.redirect === 'string' ? { redirect: s.redirect } : {}),
+  component: lazyRouteComponent(() => import('@/features/auth/LoginPage')),
+})
+const register = createRoute({ getParentRoute: () => rootRoute, path: '/register', component: lazyRouteComponent(() => import('@/features/auth/RegisterPage')) })
+const docsIndex = createRoute({ getParentRoute: () => rootRoute, path: '/docs', component: lazyRouteComponent(() => import('@/features/docs/DocsPage')) })
+const docsPage = createRoute({ getParentRoute: () => rootRoute, path: '/docs/$slug', component: lazyRouteComponent(() => import('@/features/docs/DocsPage')) })
+
+// ---------- Authenticated app ----------
+const app = createRoute({
+  getParentRoute: () => rootRoute,
+  id: 'app',
+  beforeLoad: ({ location }) => {
+    if (!isAuthed()) throw redirect({ to: '/login', search: { redirect: location.href } })
+  },
+  loader: () => q.ensureQueryData(devicesQuery),
+  component: AppShell,
+})
+
+export const resultsRoute = createRoute({
+  getParentRoute: () => app,
+  path: '/results',
+  validateSearch: (s: Record<string, unknown>): { tab?: 'all' | 'attention' | 'corrected' } => (s.tab === 'attention' || s.tab === 'corrected' ? { tab: s.tab } : {}),
+  loaderDeps: ({ search }) => ({ tab: search.tab ?? 'all' }),
+  loader: ({ deps }) => {
+    const region = useUi.getState().region
+    const query = { tab: deps.tab, search: '', deviceId: 'all', region }
+    return Promise.all([
+      q.ensureQueryData({ queryKey: ['scans', query], queryFn: () => listScans(query) }),
+      q.ensureQueryData({ queryKey: ['results-summary', region], queryFn: () => getResultsSummary(region) }),
+    ])
+  },
+  component: lazyRouteComponent(() => import('@/features/results/ResultsPage')),
+})
+export const scanRoute = createRoute({
+  getParentRoute: () => app,
+  path: '/scans/$scanId',
+  // Don't fail the navigation on a bad id — the page renders its own error state.
+  loader: ({ params }) => q.ensureQueryData({ queryKey: ['scan', params.scanId], queryFn: () => getScan(params.scanId) }).catch(() => undefined),
+  component: lazyRouteComponent(() => import('@/features/scans/ScanDetailPage')),
+})
+export const devicesRoute = createRoute({
+  getParentRoute: () => app,
+  path: '/devices',
+  validateSearch: (s: Record<string, unknown>): { device?: string } => (typeof s.device === 'string' ? { device: s.device } : {}),
+  loader: () => q.ensureQueryData({ queryKey: ['scans', 'devices-page'], queryFn: () => listScans({ tab: 'all', search: '', deviceId: 'all', region: 'all' }) }),
+  component: lazyRouteComponent(() => import('@/features/devices/DevicesPage')),
+})
+const analytics = createRoute({
+  getParentRoute: () => app,
+  path: '/analytics',
+  loader: () => {
+    const f = { ...useAnalytics.getState().filters, region: useUi.getState().region }
+    return q.ensureQueryData({ queryKey: ['analytics', f], queryFn: () => getAnalytics(f) })
+  },
+  component: lazyRouteComponent(() => import('@/features/analytics/AnalyticsPage')),
+})
+const profile = createRoute({ getParentRoute: () => app, path: '/profile', component: lazyRouteComponent(() => import('@/features/profile/ProfilePage')) })
+const testGrading = createRoute({ getParentRoute: () => app, path: '/test-grading', component: lazyRouteComponent(() => import('@/features/test-grading/TestGradingPage')) })
+const suggestionsRoute = createRoute({
+  getParentRoute: () => app,
+  path: '/suggestions',
+  loader: () => q.ensureQueryData({ queryKey: ['suggestions'], queryFn: listSuggestions }),
+  component: lazyRouteComponent(() => import('@/features/suggestions/SuggestionsPage')),
+})
+
+const routeTree = rootRoute.addChildren([
+  landing,
+  about,
+  login,
+  register,
+  docsIndex,
+  docsPage,
+  app.addChildren([resultsRoute, scanRoute, devicesRoute, analytics, testGrading, suggestionsRoute, profile]),
+])
+
+export const router = createRouter({
+  routeTree,
+  defaultPreload: 'intent',
+  // Let React Query own caching; the router just triggers the prefetch on every navigation.
+  defaultPreloadStaleTime: 0,
+  scrollRestoration: true,
+  // Wraps navigations in document.startViewTransition() where supported (see styles.css); others navigate instantly.
+  defaultViewTransition: true,
+})
+
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: typeof router
+  }
+}

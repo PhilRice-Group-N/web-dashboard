@@ -1,0 +1,306 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearch } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { Calendar, ChevronLeft, ChevronRight, Cpu, Download, Search } from 'lucide-react'
+import { getResultsSummary, listDevices, listScans } from '@/api'
+import type { Scan } from '@/api/types'
+import { PageBody, Topbar } from '@/components/layout/AppShell'
+import { FactorChip, GradeBadge, PendingGrade, StatusBadge } from '@/components/grade'
+import { Button } from '@/components/ui/button'
+import { Badge, Card, EmptyState, Input, Kpi, Select, Skeleton, Tabs } from '@/components/ui/primitives'
+import { GRADE_LABEL } from '@/lib/grading'
+import { downloadFile, fmtDateTime, shortId, toCsv } from '@/lib/utils'
+import { useUi } from '@/store'
+import { ScanPreview } from './ScanPreview'
+
+export default function ResultsPage() {
+  const { tab = 'all' } = useSearch({ from: '/app/results' })
+  const navigate = useNavigate({ from: '/results' })
+  const region = useUi((s) => s.region)
+  const [search, setSearch] = useState('')
+  const [deviceId, setDeviceId] = useState('all')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [preview, setPreview] = useState<Scan | null>(null)
+
+  const query = { tab, search, deviceId, region, from: from || undefined, to: to || undefined }
+  const { data: scans, isLoading } = useQuery({ queryKey: ['scans', query], queryFn: () => listScans(query), placeholderData: (p) => p })
+
+  // Pagination (client-side for now; the API will take ?page=&pageSize= later).
+  const [page, setPage] = useState(1)
+  const queryHash = JSON.stringify(query)
+  useEffect(() => setPage(1), [queryHash])
+  const pageCount = Math.max(1, Math.ceil((scans?.length ?? 0) / PAGE_SIZE))
+  const currentPage = Math.min(page, pageCount)
+  const rows = scans?.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE) ?? []
+  const { data: summary } = useQuery({ queryKey: ['results-summary', region], queryFn: () => getResultsSummary(region) })
+  const { data: devices } = useQuery({ queryKey: ['devices'], queryFn: listDevices })
+  const deviceName = useMemo(() => Object.fromEntries((devices ?? []).map((d) => [d.id, d.name])), [devices])
+
+  const exportCsv = () => {
+    if (!scans) return
+    downloadFile(
+      `scans-${new Date().toISOString().slice(0, 10)}.csv`,
+      toCsv(
+        scans.map((s) => ({
+          id: s.id,
+          status: s.status,
+          grade: s.grade ? GRADE_LABEL[s.grade] : '',
+          limiting_factor: s.limitingFactor ?? '',
+          device: deviceName[s.deviceId] ?? s.deviceId,
+          operator: s.operator,
+          variety: s.variety ?? '',
+          captured_at: s.capturedAt,
+          ...s.factors,
+        })),
+      ),
+    )
+  }
+
+  return (
+    <>
+      <Topbar title="Results" subtitle="Graded rice scans feed from every device in your fleet." />
+      <PageBody>
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+          <Kpi label="Scans today" value={summary?.scansToday ?? '–'}>
+            <Badge tone="neutral" className="mt-2">
+              {summary ? (summary.scansDelta === 0 ? '— No change' : `${summary.scansDelta > 0 ? '▲' : '▼'} ${Math.abs(summary.scansDelta)} vs yesterday`) : '…'}
+            </Badge>
+          </Kpi>
+          <Kpi label="Online devices" value={summary ? `${summary.online} / ${summary.totalDevices}` : '–'}>
+            <Badge tone={summary && summary.online === summary.totalDevices ? 'green' : 'gold'} dot className="mt-2">
+              {summary && summary.online === summary.totalDevices ? 'All online' : `${summary ? summary.totalDevices - summary.online : 0} not active`}
+            </Badge>
+          </Kpi>
+          <Kpi label="Top grade in range">
+            <div className="mt-1.5">{summary?.topGrade ? <GradeBadge grade={summary.topGrade} size="lg" /> : <span className="font-serif text-2xl">—</span>}</div>
+            <Badge tone="green" className="mt-2">
+              ↗ Best grade
+            </Badge>
+          </Kpi>
+          <Kpi label="Premium share" value={summary ? `${summary.premiumShare.toFixed(1)}%` : '–'} hint="Share of graded scans at Premium" />
+        </div>
+
+        <Card>
+          <div className="border-b border-border px-3 pt-3 sm:px-4">
+            <Tabs
+              value={tab}
+              onChange={(t) => navigate({ search: { tab: t } })}
+              className="pb-3"
+              items={[
+                { value: 'all', label: 'All results' },
+                {
+                  value: 'attention',
+                  label: (
+                    <>
+                      Needs attention
+                      {summary && <span className="rounded-full bg-danger px-1.5 text-[10px] text-white">{summary.attentionCount}</span>}
+                    </>
+                  ),
+                },
+                { value: 'corrected', label: 'Corrected' },
+              ]}
+            />
+          </div>
+
+          <div className="flex flex-col gap-2 p-3 sm:flex-row sm:flex-wrap sm:items-center sm:p-4">
+            <div className="relative sm:w-72">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search grade, factor, operator, device…"
+                className="h-9 pl-9 text-xs"
+                aria-label="Search results"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:flex">
+              <label className="relative flex items-center">
+                <Cpu className="pointer-events-none absolute left-3 z-10 size-3.5 text-fg-muted" />
+                <Select
+                  value={deviceId}
+                  onChange={(e) => setDeviceId(e.target.value)}
+                  className="w-full sm:w-40 [&_select]:h-9 [&_select]:pl-8 [&_select]:text-xs"
+                  aria-label="Device"
+                >
+                  <option value="all">All devices</option>
+                  {devices?.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+              <DateRange from={from} to={to} onChange={(f, t) => (setFrom(f), setTo(t))} />
+            </div>
+            <Button size="sm" caps className="sm:ml-auto" onClick={exportCsv} disabled={!scans?.length}>
+              <Download /> Export
+            </Button>
+          </div>
+
+          {isLoading && !scans ? (
+            <div className="space-y-2 p-4">
+              {Array.from({ length: 6 }, (_, i) => (
+                <Skeleton key={i} className="h-11" />
+              ))}
+            </div>
+          ) : !scans?.length ? (
+            <div className="p-4">
+              <EmptyState title="No scans match these filters" body="Try clearing the search or widening the date range." />
+            </div>
+          ) : (
+            <>
+              {/* Desktop table */}
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-y border-border bg-surface-2 text-left">
+                      {['Status', 'Grade', 'Limiting factor', 'Device', 'Operator', 'Rice variety', 'Captured'].map((h) => (
+                        <th key={h} className="eyebrow px-4 py-3 font-semibold">
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((s) => (
+                      <tr
+                        key={s.id}
+                        tabIndex={0}
+                        onClick={() => setPreview(s)}
+                        onKeyDown={(e) => e.key === 'Enter' && setPreview(s)}
+                        className="cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-surface-2 focus:bg-surface-2"
+                      >
+                        <td className="px-4 py-3">
+                          <StatusBadge status={s.status} />
+                        </td>
+                        <td className="px-4 py-3">{s.grade ? <GradeBadge grade={s.grade} /> : <PendingGrade status={s.status} />}</td>
+                        <td className="px-4 py-3">{s.limitingFactor ? <FactorChip factor={s.limitingFactor} /> : <span className="text-fg-muted">—</span>}</td>
+                        <td className="px-4 py-3 font-mono text-fg-muted" title={deviceName[s.deviceId]}>
+                          {shortId(s.deviceId)}
+                        </td>
+                        <td className="px-4 py-3">{s.operator}</td>
+                        <td className="px-4 py-3 text-fg-muted">{s.variety ?? '—'}</td>
+                        <td className="px-4 py-3 whitespace-nowrap">{fmtDateTime(s.capturedAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {/* Mobile cards */}
+              <ul className="divide-y divide-border border-t border-border md:hidden">
+                {rows.map((s) => (
+                  <li key={s.id}>
+                    <button type="button" onClick={() => setPreview(s)} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-surface-2">
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {s.grade ? <GradeBadge grade={s.grade} /> : <PendingGrade status={s.status} />}
+                          <StatusBadge status={s.status} />
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-fg-muted">
+                          <span>{fmtDateTime(s.capturedAt)}</span>
+                          <span>·</span>
+                          <span>{deviceName[s.deviceId] ?? shortId(s.deviceId)}</span>
+                          <span>·</span>
+                          <span>{s.operator}</span>
+                          {s.limitingFactor && (
+                            <>
+                              <span>·</span>
+                              <span>limit: {s.limitingFactor}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <ChevronRight className="size-4 text-fg-muted" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <Pagination page={currentPage} pageCount={pageCount} total={scans.length} onChange={setPage} />
+            </>
+          )}
+        </Card>
+      </PageBody>
+      <ScanPreview scan={preview} onClose={() => setPreview(null)} />
+    </>
+  )
+}
+
+const PAGE_SIZE = 15
+
+function Pagination({ page, pageCount, total, onChange }: { page: number; pageCount: number; total: number; onChange: (p: number) => void }) {
+  const start = (page - 1) * PAGE_SIZE + 1
+  const end = Math.min(total, page * PAGE_SIZE)
+  // Compact page list: first, last, current ±1, with gaps.
+  const pages = [...new Set([1, page - 1, page, page + 1, pageCount])].filter((p) => p >= 1 && p <= pageCount).sort((a, b) => a - b)
+  return (
+    <nav className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 text-xs" aria-label="Pagination">
+      <span className="text-fg-muted">
+        Showing{' '}
+        <b className="text-fg">
+          {start}–{end}
+        </b>{' '}
+        of <b className="text-fg">{total}</b>
+      </span>
+      <div className="flex items-center gap-1">
+        <Button size="icon" variant="outline" className="size-8" disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label="Previous page">
+          <ChevronLeft />
+        </Button>
+        {pages.map((p, i) => (
+          <span key={p} className="flex items-center gap-1">
+            {i > 0 && p - pages[i - 1]! > 1 && <span className="px-1 text-fg-muted">…</span>}
+            <button
+              type="button"
+              onClick={() => onChange(p)}
+              aria-current={p === page ? 'page' : undefined}
+              className={`flex size-8 items-center justify-center rounded-lg text-xs font-medium tabular-nums transition-colors ${p === page ? 'bg-primary text-primary-fg' : 'hover:bg-muted'}`}
+            >
+              {p}
+            </button>
+          </span>
+        ))}
+        <Button size="icon" variant="outline" className="size-8" disabled={page >= pageCount} onClick={() => onChange(page + 1)} aria-label="Next page">
+          <ChevronRight />
+        </Button>
+      </div>
+    </nav>
+  )
+}
+
+function DateRange({ from, to, onChange }: { from: string; to: string; onChange: (from: string, to: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const label = from || to ? `${from || '…'} → ${to || '…'}` : 'Date range'
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex h-9 w-full items-center gap-2 rounded-lg border border-border bg-surface px-3 text-xs whitespace-nowrap sm:w-auto"
+        aria-expanded={open}
+      >
+        <Calendar className="size-3.5 text-fg-muted" />
+        <span className="truncate">{label}</span>
+      </button>
+      {open && (
+        <div className="absolute top-11 right-0 z-20 w-64 space-y-2 rounded-lg border border-border bg-surface p-3 shadow-xl sm:left-0">
+          <label className="block text-[11px] text-fg-muted">
+            From
+            <Input type="date" value={from} onChange={(e) => onChange(e.target.value, to)} className="mt-1 h-9 text-xs" />
+          </label>
+          <label className="block text-[11px] text-fg-muted">
+            To
+            <Input type="date" value={to} onChange={(e) => onChange(from, e.target.value)} className="mt-1 h-9 text-xs" />
+          </label>
+          <div className="flex justify-between pt-1">
+            <Button size="sm" variant="ghost" onClick={() => onChange('', '')}>
+              Clear
+            </Button>
+            <Button size="sm" onClick={() => setOpen(false)}>
+              Done
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,430 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ---------- Design tokens (from Figma) ---------- */
+:root {
+  --bg: #f4efe3;
+  --surface: #fbf9f3;
+  --surface-2: #f6f1e6;
+  --muted: #ece5d3;
+  --border: #e3dccb;
+  --fg: #1d2a22;
+  --fg-muted: #6c7068;
+  --forest: #1e3326;
+  --forest-2: #24402f;
+  --forest-fg: #eef0e6;
+  --primary: #4a6b4f;
+  --primary-hover: #3f5d44;
+  --primary-fg: #ffffff;
+  --gold: #c9a45c;
+  --danger: #b4533f;
+  --warning: #c08a3e;
+  --info: #5c7f8f;
+  --success: #4a6b4f;
+
+  --grade-premium: #3f6b4a;
+  --grade-1: #5f8a5f;
+  --grade-2: #93ad78;
+  --grade-3: #c9a45c;
+  --grade-4: #b87b45;
+  --grade-5: #93503b;
+  --grade-off: #7a3b32;
+}
+
+.dark {
+  --bg: #121c16;
+  --surface: #18241d;
+  --surface-2: #1d2b22;
+  --muted: #26362c;
+  --border: #2e4035;
+  --fg: #ecebe2;
+  --fg-muted: #a1a89c;
+  --forest: #0e1611;
+  --forest-2: #15211a;
+  --forest-fg: #eef0e6;
+  --primary: #6f9a72;
+  --primary-hover: #82ad85;
+  --primary-fg: #0e1611;
+  --gold: #d4b26c;
+  --danger: #d9735d;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-forest: var(--forest);
+  --color-forest-2: var(--forest-2);
+  --color-forest-fg: var(--forest-fg);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-fg: var(--primary-fg);
+  --color-gold: var(--gold);
+  --color-danger: var(--danger);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-success: var(--success);
+  --color-grade-premium: var(--grade-premium);
+  --color-grade-1: var(--grade-1);
+  --color-grade-2: var(--grade-2);
+  --color-grade-3: var(--grade-3);
+  --color-grade-4: var(--grade-4);
+  --color-grade-5: var(--grade-5);
+  --color-grade-off: var(--grade-off);
+
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Fraunces', ui-serif, Georgia, serif;
+  --font-geist: 'Geist', 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  * {
+    border-color: var(--border);
+  }
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+@utility eyebrow {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* ---------- Motion ----------
+   Radix keeps closing dialogs/menus mounted until their exit animation ends,
+   so every overlay gets an enter animation (data-state=open) and an exit one (data-state=closed). */
+:root {
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+}
+
+@keyframes gv-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes gv-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes gv-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes gv-out-left {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes gv-in-right {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes gv-out-right {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes gv-in-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes gv-out-down {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes gv-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes gv-pop-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96) translateY(4px);
+  }
+}
+/* Modals are centred with Tailwind's `translate` property, so these only touch `transform`. */
+@keyframes gv-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes gv-modal-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+@keyframes gv-dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.anim-overlay[data-state='open'],
+.animate-fade {
+  animation: gv-fade-in 240ms var(--ease-out);
+}
+.anim-overlay[data-state='closed'] {
+  animation: gv-fade-out 200ms var(--ease-in) forwards;
+}
+.anim-drawer-left[data-state='open'] {
+  animation: gv-in-left 300ms var(--ease-out);
+}
+.anim-drawer-left[data-state='closed'] {
+  animation: gv-out-left 220ms var(--ease-in) forwards;
+}
+.anim-sheet-right[data-state='open'] {
+  animation: gv-in-right 300ms var(--ease-out);
+}
+.anim-sheet-right[data-state='closed'] {
+  animation: gv-out-right 220ms var(--ease-in) forwards;
+}
+.anim-sheet-up[data-state='open'] {
+  animation: gv-in-up 300ms var(--ease-out);
+}
+.anim-sheet-up[data-state='closed'] {
+  animation: gv-out-down 220ms var(--ease-in) forwards;
+}
+.anim-pop[data-state='open'] {
+  animation: gv-pop-in 160ms var(--ease-out);
+}
+.anim-pop[data-state='closed'] {
+  animation: gv-pop-out 120ms var(--ease-in) forwards;
+}
+.anim-modal[data-state='open'] {
+  animation: gv-modal-in 220ms var(--ease-out);
+}
+.anim-modal[data-state='closed'] {
+  animation: gv-modal-out 160ms var(--ease-in) forwards;
+}
+.anim-dropdown {
+  animation: gv-dropdown-in 160ms var(--ease-out);
+}
+/* In-page step changes (register wizard): re-keyed elements slide/fade in. */
+@keyframes gv-step-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+@keyframes gv-step-back {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}
+.anim-step {
+  animation: gv-step-in 280ms var(--ease-out) both;
+}
+.anim-step-back {
+  animation: gv-step-back 280ms var(--ease-out) both;
+}
+
+/* ---------- Landing page demos ---------- */
+section[id] {
+  scroll-margin-top: 3.5rem; /* sticky header */
+}
+.svg-anim {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes gv-grain-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-60px) rotate(-12deg);
+  }
+  70% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes gv-box-in {
+  from {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes gv-scan-sweep {
+  from {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  92% {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(1000px);
+    opacity: 0;
+  }
+}
+@keyframes gv-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes gv-hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+.anim-rise {
+  animation: gv-rise 420ms var(--ease-out) both;
+}
+.anim-hero-in {
+  animation: gv-hero-in 700ms var(--ease-out) both;
+}
+
+/* ---------- Page transitions (View Transitions API) ----------
+   The router wraps each navigation in document.startViewTransition().
+   Pages cross-fade with a slight rise; named regions (sidebar, auth panel) stay put or morph. */
+@keyframes gv-page-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes gv-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+::view-transition-old(root),
+::view-transition-old(app-main),
+::view-transition-old(auth-card) {
+  animation: gv-page-out 160ms var(--ease-in) both;
+}
+::view-transition-new(root),
+::view-transition-new(app-main),
+::view-transition-new(auth-card) {
+  animation: gv-page-in 320ms var(--ease-out) 60ms both;
+}
+/* The sidebar, auth side panel and phone tab bar are shared between pages: morph, don't fade. */
+::view-transition-group(app-sidebar),
+::view-transition-group(auth-aside),
+::view-transition-group(app-tabbar) {
+  animation-duration: 320ms;
+  animation-timing-function: var(--ease-out);
+}
+::view-transition-old(auth-aside),
+::view-transition-new(auth-aside) {
+  animation-duration: 320ms;
+  height: 100%;
+  object-fit: cover;
+  object-position: left top;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
