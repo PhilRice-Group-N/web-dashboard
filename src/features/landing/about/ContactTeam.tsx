@@ -3,7 +3,6 @@ import { Check, Copy, Mail } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useInView } from '../hooks'
 import { Section, SectionHead } from '../PublicLayout'
-import { DuotonePhoto } from './DuotonePhoto'
 import { TEAM } from './team'
 
 /** Contact section (#contact). Cards slide in when the section scrolls into view. */
@@ -35,7 +34,6 @@ export function ContactTeam() {
             className={cn('flex items-center gap-3 rounded-xl border border-border bg-surface p-3 shadow-sm', inView ? 'anim-slide-down' : 'opacity-0')}
             style={{ animationDelay: `${i * 90}ms` }}
           >
-            {m.photo && <DuotonePhoto src={m.photo} alt="" focus={m.focus} className="size-14 shrink-0 rounded-lg" />}
             <div className="min-w-0 flex-1">
               <div className="font-serif text-base leading-tight">
                 {m.name} <span className="text-fg-muted">{m.surname}</span>

@@ -4,21 +4,48 @@ import { scans } from '@/mocks/seed'
 
 export const useReducedMotion = () => useMediaQuery('(prefers-reduced-motion: reduce)')
 
-/** Smooth-scroll to an element id, offset by the sticky header (scroll-margin in styles.css). */
+const HEADER_PX = 56 // sticky header height (h-14)
+const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+
+/**
+ * Animated scroll to an element id, offset by the sticky header. Uses its own rAF animation instead of
+ * native smooth scrolling, so the glide looks the same in every browser (duration scales with distance).
+ * Any wheel/touch/key input cancels it so the user is never fighting the page.
+ */
 export function smoothScrollTo(id: string) {
   const el = document.getElementById(id)
   if (!el) return
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
-  el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+  const start = window.scrollY
+  const target = Math.max(0, Math.min(el.getBoundingClientRect().top + start - HEADER_PX, document.documentElement.scrollHeight - window.innerHeight))
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return window.scrollTo(0, target)
+
+  const distance = target - start
+  const duration = Math.min(1400, 450 + Math.abs(distance) * 0.35)
+  const t0 = performance.now()
+  let raf = 0
+  const cancel = () => {
+    cancelAnimationFrame(raf)
+    for (const ev of ['wheel', 'touchstart', 'keydown'] as const) window.removeEventListener(ev, cancel)
+  }
+  for (const ev of ['wheel', 'touchstart', 'keydown'] as const) window.addEventListener(ev, cancel, { passive: true })
+  const step = (now: number) => {
+    const p = Math.min(1, (now - t0) / duration)
+    window.scrollTo(0, start + distance * easeInOutCubic(p))
+    if (p < 1) raf = requestAnimationFrame(step)
+    else cancel()
+  }
+  raf = requestAnimationFrame(step)
 }
 
-/** Anchor click handler: `<a href="#how" onClick={onAnchor}>`. */
+/**
+ * Anchor click handler: `<a href="#how" onClick={onAnchor}>`. Deliberately does not change the URL hash —
+ * the router reacts to hash changes by jumping to the element instantly, which would cut the animation.
+ */
 export function onAnchor(e: React.MouseEvent<HTMLAnchorElement>) {
   const id = e.currentTarget.hash.slice(1)
   if (!id) return
   e.preventDefault()
   smoothScrollTo(id)
-  history.replaceState(null, '', `#${id}`)
 }
 
 /** True once the element has scrolled into view (stays true). */
