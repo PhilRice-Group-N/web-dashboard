@@ -1,15 +1,18 @@
-import { Quote } from 'lucide-react'
+import { ArrowDown, Quote } from 'lucide-react'
 import { Badge, Card } from '@/components/ui/primitives'
 import { Button } from '@/components/ui/button'
-import { RiceTerraces } from '@/components/illustrations'
-import { BRAND } from '@/lib/brand'
+import { onAnchor } from './hooks'
 import { Footer, PoweredBy, PublicHeader, Section, SectionHead } from './PublicLayout'
+import { ContactTeam } from './about/ContactTeam'
+import { PrototypeSection } from './about/Prototype'
+import { TeamHero } from './about/TeamHero'
+import { TeamSystemMap } from './about/TeamSystemMap'
+// "How it came together" strip is parked in ./about/BehindTheScenes.tsx — re-add <BehindTheScenes /> to bring it back.
 
 const PARTNERS = [
   { kind: 'Collaborator', n: '01', name: 'Team Member Name', role: 'Role / Title' },
   { kind: 'Adviser', n: '02', name: 'Team Member Name', role: 'Role / Title' },
 ]
-const TEAM = ['01', '02', '03', '04']
 
 export default function AboutPage() {
   return (
@@ -26,12 +29,12 @@ export default function AboutPage() {
               We build affordable tools that bring laboratory-grade rice inspection to every mill, cooperative and field station in the country.
             </p>
             <Button asChild caps className="mt-6">
-              <a href={`mailto:${BRAND.email}`}>Contact us</a>
+              <a href="#contact" onClick={onAnchor}>
+                Contact us <ArrowDown />
+              </a>
             </Button>
           </div>
-          <div className="overflow-hidden rounded-lg bg-[#93a877]">
-            <RiceTerraces className="aspect-[16/10] w-full" />
-          </div>
+          <TeamHero />
         </div>
       </section>
       <PoweredBy />
@@ -69,26 +72,18 @@ export default function AboutPage() {
         </div>
       </Section>
 
-      <Section>
-        <SectionHead eyebrow="Our team" title="The people behind the platform" body="Engineers and researchers building GrainVision." />
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {TEAM.map((n) => (
-            <Card key={n} className="overflow-hidden">
-              <div className="flex aspect-square items-center justify-center bg-surface-2 font-serif text-sm text-fg-muted">{n}</div>
-              <div className="p-4">
-                <div className="font-serif text-base">Team Member Name</div>
-                <div className="text-xs text-fg-muted">Role / Title</div>
-              </div>
-            </Card>
-          ))}
-        </div>
-        <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-border pt-8 sm:flex-row sm:items-center">
-          <p className="text-sm text-fg-muted">Want to pilot a device at your facility? We’d love to hear from you.</p>
-          <Button asChild variant="outline" caps>
-            <a href={`mailto:${BRAND.email}`}>Contact us</a>
-          </Button>
-        </div>
+      <PrototypeSection />
+
+      <Section id="team">
+        <SectionHead
+          eyebrow="Our team"
+          title="The people behind the platform"
+          body="Five people, four parts — from the device and the AI model to the API and the dashboard. See who builds what."
+        />
+        <TeamSystemMap />
       </Section>
+
+      <ContactTeam />
       <Footer />
     </div>
   )

@@ -4,7 +4,7 @@ export const BRAND = {
   tagline: 'Rice Analytics',
   /** "Powered by" partners on the landing/about pages. The strip is hidden while this is empty — add real partner names (or swap in logos) here. */
   partners: [] as string[],
-  githubUrl: 'https://github.com/',
-  email: 'hello@example.com',
-  phone: '+63 (0) 000-0000',
+  githubUrl: 'https://github.com/PhilRice-Group-N/web-dashboard',
+  email: 'grainvision21@gmail.com',
+  phone: '+63 123 456 789',
 }

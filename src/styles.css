@@ -370,6 +370,19 @@ section[id] {
 .anim-rise {
   animation: gv-rise 420ms var(--ease-out) both;
 }
+@keyframes gv-slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.anim-slide-down {
+  animation: gv-slide-down 520ms var(--ease-out) both;
+}
 .anim-hero-in {
   animation: gv-hero-in 700ms var(--ease-out) both;
 }
