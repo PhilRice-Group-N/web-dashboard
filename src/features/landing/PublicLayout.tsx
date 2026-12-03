@@ -102,28 +102,36 @@ export function PoweredBy() {
 export function Footer() {
   return (
     <footer className="bg-forest text-forest-fg">
-      <div className="mx-auto max-w-7xl px-4 pt-12 pb-8 sm:px-6">
-        <div className="grid gap-10 md:grid-cols-[1fr_auto] md:gap-20">
-          <div className="max-w-xs space-y-3">
+      <div className="mx-auto max-w-7xl px-4 pt-10 pb-6 sm:px-6">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-8 md:grid-cols-[2fr_1fr_1.2fr] md:gap-10">
+          <div className="col-span-2 max-w-xs space-y-3 md:col-span-1">
             <Logo />
             <p className="text-xs leading-relaxed text-forest-fg/75">
               Automated, standards-based rice quality grading — from kernel capture on the edge device to a graded result in your dashboard.
             </p>
-            <p className="text-xs text-forest-fg/75">{BRAND.phone}</p>
-            <p className="text-xs text-forest-fg/75">{BRAND.email}</p>
+            <p className="text-[11px] text-forest-fg/60">Grading per PNS/BAFS 290:2025</p>
           </div>
           <FooterCol
-            title="Navigate"
+            title="Explore"
             links={[
-              ['Home', '/'],
-              ['Introduction', '/docs'],
-              ['About', '/about'],
-              ['Login', '/login'],
+              { label: 'How it works', to: '/', hash: 'how' },
+              { label: 'Try the grader', to: '/', hash: 'grader' },
+              { label: 'The prototype', to: '/about', hash: 'prototype' },
+              { label: 'Our team', to: '/about', hash: 'team' },
+            ]}
+          />
+          <FooterCol
+            title="Contact"
+            links={[
+              { label: BRAND.email, href: `mailto:${BRAND.email}` },
+              { label: BRAND.phone, href: `tel:${BRAND.phone.replace(/\s/g, '')}` },
+              { label: 'Contact the team', to: '/about', hash: 'contact' },
+              { label: 'GitHub', href: BRAND.githubUrl, external: true },
             ]}
           />
         </div>
-        <div className="mt-12 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
-          <div className="font-serif text-6xl leading-[0.9] text-white/10 select-none sm:text-8xl" aria-hidden>
+        <div className="mt-8 flex flex-col gap-4 border-t border-white/10 pt-5 md:flex-row md:items-end md:justify-between">
+          <div className="font-serif text-5xl leading-[0.9] text-white/10 select-none sm:text-6xl" aria-hidden>
             {BRAND.name.replace(/[[\]]/g, '')}
           </div>
           <div className="flex flex-wrap gap-4 text-[11px] text-forest-fg/70">
@@ -139,20 +147,22 @@ export function Footer() {
   )
 }
 
-function FooterCol({ title, links }: { title: string; links: [string, string][] }) {
+type FooterLink = { label: string } & ({ to: string; hash?: string } | { href: string; external?: boolean })
+
+function FooterCol({ title, links }: { title: string; links: FooterLink[] }) {
   return (
-    <div>
+    <div className="min-w-0">
       <div className="mb-3 text-[10px] font-semibold tracking-[0.12em] text-gold uppercase">{title}</div>
       <ul className="space-y-2 text-xs">
-        {links.map(([l, href]) => (
-          <li key={l}>
-            {href.startsWith('/') ? (
-              <Link to={href} className="hover:text-gold">
-                {l}
+        {links.map((l) => (
+          <li key={l.label} className="truncate">
+            {'to' in l ? (
+              <Link to={l.to} hash={l.hash} className="hover:text-gold">
+                {l.label}
               </Link>
             ) : (
-              <a href={href} className="hover:text-gold">
-                {l}
+              <a href={l.href} className="hover:text-gold" {...(l.external ? { target: '_blank', rel: 'noreferrer' } : {})}>
+                {l.label}
               </a>
             )}
           </li>

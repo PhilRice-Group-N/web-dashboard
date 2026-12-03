@@ -1,11 +1,8 @@
 import { cn } from '@/lib/utils'
 import { Section, SectionHead } from '../PublicLayout'
 
-/**
- * Real photo of the hardware prototype. Drop it in public/about/ and set the path here
- * (landscape, ~1600×1200 JPG). Until then the blueprint drawing is shown on its own.
- */
-const PROTOTYPE_PHOTO: string | null = null
+/** 3D model render of the rig (original PNG kept in screenshots/Team/prototype.png). */
+const PROTOTYPE_IMAGE = { src: '/about/prototype.jpg', width: 992, height: 706 }
 
 const PARTS = [
   { n: '1', label: 'Touchscreen', body: 'Operator starts a session and sees the result on the device.' },
@@ -83,20 +80,23 @@ export function PrototypeSection() {
         body="A low-cost capture rig built around a Raspberry Pi: two cameras, controlled lighting and a fixed tray, so every image is taken the same way."
       />
       <div className="grid items-start gap-6 lg:grid-cols-[1.3fr_1fr]">
-        <div className={cn('grid gap-4', PROTOTYPE_PHOTO && 'sm:grid-cols-2')}>
-          {PROTOTYPE_PHOTO && (
-            <div className="overflow-hidden rounded-2xl shadow-lg">
-              <img src={PROTOTYPE_PHOTO} alt="GrainVision hardware prototype" className="aspect-[4/3] h-full w-full object-cover" loading="lazy" />
-            </div>
-          )}
-          <div className="aspect-[4/3] overflow-hidden rounded-2xl border border-border bg-surface text-fg shadow-sm">
-            <PrototypeBlueprint />
+        <figure>
+          <div className="overflow-hidden rounded-2xl bg-[#1f2a36] shadow-lg">
+            <img
+              src={PROTOTYPE_IMAGE.src}
+              width={PROTOTYPE_IMAGE.width}
+              height={PROTOTYPE_IMAGE.height}
+              alt="3D model of the GrainVision capture rig"
+              className="h-auto w-full"
+              loading="lazy"
+            />
           </div>
-        </div>
+          <figcaption className="mt-2 text-xs text-fg-muted">3D model of the capture rig</figcaption>
+        </figure>
         <ol className="space-y-3">
           {PARTS.map((p) => (
             <li key={p.n} className="flex gap-3">
-              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-gold text-[11px] font-bold text-forest">{p.n}</span>
+              <span className="mt-1.5 size-2 shrink-0 rounded-full bg-gold" aria-hidden />
               <div>
                 <div className="text-sm font-semibold">{p.label}</div>
                 <p className="text-xs leading-relaxed text-fg-muted">{p.body}</p>
