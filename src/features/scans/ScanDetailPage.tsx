@@ -356,10 +356,10 @@ function ThresholdSweep({ scan, threshold, onChange }: { scan: Scan; threshold: 
 function SizeDistribution({ kernels, whole }: { kernels: Kernel[]; whole: number }) {
   const cutoff = brokenCutoff(whole)
   const bins = useMemo(() => {
-    const out = Array.from({ length: 10 }, (_, i) => ({ from: 2 + i * 0.6, bin: `${(2 + i * 0.6).toFixed(1)}`, count: 0 }))
+    const out = Array.from({ length: 10 }, (_, i) => ({ from: 1.4 + i * 0.6, bin: `${(1.4 + i * 0.6).toFixed(1)}`, count: 0 }))
     for (const k of kernels) {
       if (k.cls === 'paddy' || k.cls === 'foreign') continue
-      const i = Math.min(9, Math.max(0, Math.floor((k.length_mm - 2) / 0.6)))
+      const i = Math.min(9, Math.max(0, Math.floor((k.length_mm - 1.4) / 0.6)))
       out[i]!.count++
     }
     return out

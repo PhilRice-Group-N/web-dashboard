@@ -99,7 +99,7 @@ function kernelsFor(pair: number, count: number, first: number, profile: ReturnT
               : 'rice'
     const rice = cls !== 'paddy' && cls !== 'foreign'
     const broken = rice && r() < profile.broken
-    const length = cls === 'paddy' ? 8 + r() * 1.5 : cls === 'foreign' ? 2 + r() * 4 : broken ? 2.6 + r() * 1.8 : 5.6 + r() * 1.4
+    const length = cls === 'paddy' ? 8 + r() * 1.5 : cls === 'foreign' ? 2 + r() * 4 : broken ? 1.8 + r() * 1.2 : 5.6 + r() * 1.4
     const width = cls === 'paddy' ? 2.6 + r() * 0.5 : 1.8 + r() * 0.5
     const angle = Math.floor(r() * 180) - 90
     const long = Math.min(0.09, (length / 7) * 0.075)

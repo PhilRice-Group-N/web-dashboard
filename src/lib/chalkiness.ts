@@ -20,12 +20,12 @@ export const SWEEP_STEP = 0.01
 export const isBorderline = (r: number | null) => r != null && r >= SWEEP_MIN && r <= SWEEP_MAX
 
 /**
- * Broken kernels are not a model class; they are estimated from length. A kernel shorter than this share of the
- * sample's whole-kernel reference length counts as broken. The reference is the 75th-percentile length of the
- * sample's rice kernels, which stays near whole-kernel length unless most of the sample is broken.
- * ASSUMPTION — confirm the ratio against the PNS/BAFS 290:2025 definition of broken kernels.
+ * Broken kernels are not a model class; they are estimated from length. A rice kernel shorter than 50% of the
+ * sample's whole-kernel reference length counts as broken (team decision, 2026-12-06). The reference is the
+ * 75th-percentile length of the sample's rice kernels, which stays near whole-kernel length unless most of the
+ * sample is broken.
  */
-export const BROKEN_LENGTH_RATIO = 0.75
+export const BROKEN_LENGTH_RATIO = 0.5
 
 export const isRice = (k: Kernel) => k.cls !== 'paddy' && k.cls !== 'foreign'
 
@@ -38,7 +38,7 @@ export function wholeKernelLength(kernels: Kernel[]): number {
   return lengths[Math.min(lengths.length - 1, Math.floor(lengths.length * 0.75))]!
 }
 
-/** Cut-off rounded to 0.01 mm so 6.4 × 0.75 is 4.80, not 4.800000000000001. */
+/** Cut-off rounded to 0.01 mm so floating-point noise (e.g. 4.800000000000001) never flips a kernel at the boundary. */
 export const brokenCutoff = (wholeLength: number) => Math.round(wholeLength * BROKEN_LENGTH_RATIO * 100) / 100
 
 export const isBroken = (k: Kernel, wholeLength: number) => isRice(k) && wholeLength > 0 && k.length_mm < brokenCutoff(wholeLength)

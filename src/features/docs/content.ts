@@ -168,7 +168,7 @@ export const DOCS: DocPage[] = [
         t: 'list',
         items: [
           'Chalky — kernels whose chalky ratio R_chalk (chalky area ÷ kernel area) is 0.50 or more.',
-          'Broken — estimated from length: kernels shorter than ¾ of the sample’s whole-kernel length.',
+          'Broken — estimated from length: kernels shorter than half (50%) of the sample’s whole-kernel length.',
           'Discolored — kernels with a changed natural colour due to heat or fungal damage.',
           'Red — kernels with red bran layer covering a quarter or more of the surface.',
         ],

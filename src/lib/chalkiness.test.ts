@@ -63,10 +63,11 @@ describe('broken estimate', () => {
     expect(wholeKernelLength(kernels)).toBe(6.4)
   })
 
-  it('counts a kernel shorter than 75% of whole length as broken', () => {
+  it('counts a kernel shorter than 50% of whole length as broken', () => {
     const whole = 6.4
-    expect(isBroken(k({ length_mm: 4.7 }), whole)).toBe(true)
-    expect(isBroken(k({ length_mm: 4.8 }), whole)).toBe(false)
+    expect(isBroken(k({ length_mm: 3.19 }), whole)).toBe(true)
+    expect(isBroken(k({ length_mm: 3.2 }), whole)).toBe(false)
+    expect(isBroken(k({ length_mm: 4.7 }), whole)).toBe(false)
     expect(isBroken(k({ cls: 'foreign', length_mm: 2 }), whole)).toBe(false)
   })
 })

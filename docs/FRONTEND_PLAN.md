@@ -43,7 +43,7 @@ Sources:
 7. Preview drawer: same order as scan detail.
 
 Notes from implementation:
-- Broken = rice kernel shorter than 75% of the sample's whole-kernel length (75th-percentile length). **Assumption — confirm the ratio against the PNS/BAFS 290:2025 definition.**
+- Broken = rice kernel shorter than **50%** of the sample's whole-kernel length (reference: 75th-percentile rice-kernel length). Confirmed by the team 2026-12-06.
 - "Needs attention" = failed runs, chalky ≥ 10%, or RGB–NIR registration residual > 2 px.
 - Landing demos, Docs defect list and the calculator presets were updated at the same time, since they render the same data (no brewers, R_chalk labels).
 
