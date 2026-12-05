@@ -9,6 +9,7 @@ import { useIsCompact } from '@/lib/useMediaQuery'
 import { SidebarContent } from './Sidebar'
 import { NAV } from './nav'
 import { CommandSearch } from './CommandSearch'
+import { BackendStatus } from './BackendStatus'
 
 const ShellCtx = createContext<{ openNav: () => void; openSearch: () => void }>({ openNav: () => {}, openSearch: () => {} })
 
@@ -140,6 +141,7 @@ export function Topbar({ title, subtitle, breadcrumb, actions }: { title: string
           )}
         </div>
         <div className="flex items-center gap-2">
+          <BackendStatus />
           <button
             type="button"
             onClick={openSearch}

@@ -1,0 +1,61 @@
+/**
+ * HTTP client for the GrainVision api-server (PhilRice-Group-N/api-server).
+ *
+ * - `VITE_API_BASE_URL`: where the API lives. Leave empty in development: Vite proxies `/v1/*` to the
+ *   local backend (see vite.config.ts), so the browser never makes a cross-origin request.
+ * - `VITE_USE_MOCKS`: `true` (default) keeps every page on the in-memory mock data. The backend only
+ *   serves `/v1/health` so far; flip this per endpoint group as real routes land.
+ *
+ * Errors follow the backend's envelope `{ error, message, request_id, details }` (app/errors.py).
+ */
+export const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
+export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== 'false'
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    /** HTTP status; 0 when the server could not be reached. */
+    public status = 0,
+    /** Backend error code, e.g. `not_authenticated`, `forbidden`, `validation_error`. */
+    public code = 'error',
+    public requestId?: string,
+    public details: Record<string, unknown> = {},
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
+type ErrorEnvelope = { error: string; message: string; request_id: string; details?: Record<string, unknown> }
+
+const isEnvelope = (b: unknown): b is ErrorEnvelope => typeof b === 'object' && b !== null && 'error' in b && 'message' in b
+
+/** Supplies the bearer token once Supabase Auth is wired in. Returns null while logged out. */
+let tokenProvider: () => Promise<string | null> | string | null = () => null
+export const setTokenProvider = (fn: typeof tokenProvider) => {
+  tokenProvider = fn
+}
+
+export async function request<T>(path: string, init: RequestInit & { json?: unknown; auth?: boolean } = {}): Promise<T> {
+  const { json, auth = true, headers, ...rest } = init
+  const h = new Headers(headers)
+  h.set('Accept', 'application/json')
+  if (json !== undefined) h.set('Content-Type', 'application/json')
+  if (auth) {
+    const token = await tokenProvider()
+    if (token) h.set('Authorization', `Bearer ${token}`)
+  }
+
+  let res: Response
+  try {
+    res = await fetch(`${API_BASE}${path}`, { ...rest, headers: h, body: json !== undefined ? JSON.stringify(json) : rest.body })
+  } catch {
+    throw new ApiError('Cannot reach the GrainVision server. Check your connection and try again.', 0, 'network_error')
+  }
+
+  const requestId = res.headers.get('X-Request-ID') ?? undefined
+  const body: unknown = res.status === 204 ? null : await res.json().catch(() => null)
+  if (res.ok) return body as T
+  if (isEnvelope(body)) throw new ApiError(body.message, res.status, body.error, body.request_id ?? requestId, body.details ?? {})
+  throw new ApiError(`Request failed (${res.status}).`, res.status, `http_${res.status}`, requestId)
+}
