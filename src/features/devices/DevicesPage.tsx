@@ -31,7 +31,7 @@ export default function DevicesPage() {
   const [mapOpen, setMapOpen] = useState(false)
 
   const { data: devices, isLoading } = useQuery({ queryKey: ['devices'], queryFn: listDevices, refetchInterval: 30_000 })
-  const { data: allScans } = useQuery({ queryKey: ['scans', 'devices-page'], queryFn: () => listScans({ tab: 'all', search: '', deviceId: 'all', region: 'all' }) })
+  const { data: allScans } = useQuery({ queryKey: ['scans', 'devices-page'], queryFn: () => listScans({ tab: 'all', search: '', deviceId: 'all', chalk: 'all', region: 'all' }) })
 
   const today = new Date().toDateString()
   const scansToday = allScans?.filter((s) => new Date(s.capturedAt).toDateString() === today).length ?? 0

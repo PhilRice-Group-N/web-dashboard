@@ -1,13 +1,21 @@
 /**
- * PNS/BAFS 290:2025 milled rice grading — "strictest factor prevails".
- * Each factor is compared against the maximum % by weight allowed per grade;
- * the final grade is the worst grade reached by any factor (the limiting factor).
+ * ESTIMATED PNS/BAFS 290:2025 milled rice grade — "strictest factor prevails".
+ *
+ * The standard limits each factor as a % BY WEIGHT. GrainVision measures images, not weight, so every
+ * percentage here is BY KERNEL COUNT and the result is always presented as an "Estimated PNS grade" —
+ * an image-based indication, never an official or gravimetric grade (concept proposal; ADR-007 S-1).
+ *
+ * Factors follow the model's classes (clear, chalky, discolored, red, paddy, foreign matter):
+ * - chalky: kernels with R_chalk ≥ 0.50 (src/lib/chalkiness.ts)
+ * - broken: estimated from kernel length (src/lib/chalkiness.ts `isBroken`)
+ * - brewers: not measured, so not part of the estimate
+ * Paddy and foreign matter are reported as counts but do not set the grade here.
  */
 
 export const GRADES = ['premium', 'g1', 'g2', 'g3', 'g4', 'g5', 'off'] as const
 export type Grade = (typeof GRADES)[number]
 
-export const FACTORS = ['broken', 'chalky', 'brewers', 'discolored', 'red'] as const
+export const FACTORS = ['chalky', 'broken', 'discolored', 'red'] as const
 export type Factor = (typeof FACTORS)[number]
 
 export const GRADE_LABEL: Record<Grade, string> = {
@@ -43,7 +51,6 @@ export const GRADE_COLOR: Record<Grade, string> = {
 export const FACTOR_LABEL: Record<Factor, string> = {
   broken: 'Broken grains',
   chalky: 'Chalky',
-  brewers: "Brewer's",
   discolored: 'Discolored',
   red: 'Red kernels',
 }
@@ -51,19 +58,21 @@ export const FACTOR_LABEL: Record<Factor, string> = {
 export const FACTOR_SHORT: Record<Factor, string> = {
   broken: 'broken',
   chalky: 'chalky',
-  brewers: 'brewers',
   discolored: 'discolored',
   red: 'red',
 }
 
-/** Max % by weight allowed for each grade (PNS/BAFS 290:2025, Table 2). Off-grade has no limit. */
+/**
+ * Max % allowed for each grade (PNS/BAFS 290:2025, Table 2 — specified by weight; applied here to count-based
+ * estimates). Off-grade has no limit.
+ */
 export const THRESHOLDS: Record<Exclude<Grade, 'off'>, Record<Factor, number>> = {
-  premium: { broken: 5, chalky: 4, brewers: 0.1, discolored: 0.5, red: 1 },
-  g1: { broken: 10, chalky: 5, brewers: 0.2, discolored: 0.7, red: 2 },
-  g2: { broken: 15, chalky: 7, brewers: 0.4, discolored: 1, red: 4 },
-  g3: { broken: 25, chalky: 9, brewers: 0.6, discolored: 3, red: 5 },
-  g4: { broken: 35, chalky: 12, brewers: 1, discolored: 5, red: 6 },
-  g5: { broken: 45, chalky: 15, brewers: 2, discolored: 8, red: 7 },
+  premium: { chalky: 4, broken: 5, discolored: 0.5, red: 1 },
+  g1: { chalky: 5, broken: 10, discolored: 0.7, red: 2 },
+  g2: { chalky: 7, broken: 15, discolored: 1, red: 4 },
+  g3: { chalky: 9, broken: 25, discolored: 3, red: 5 },
+  g4: { chalky: 12, broken: 35, discolored: 5, red: 6 },
+  g5: { chalky: 15, broken: 45, discolored: 8, red: 7 },
 }
 
 export type FactorValues = Record<Factor, number>

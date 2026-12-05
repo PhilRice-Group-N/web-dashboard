@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { scans } from '@/mocks/seed'
+import { wholeKernelLength } from '@/lib/chalkiness'
 
 export const useReducedMotion = () => useMediaQuery('(prefers-reduced-motion: reduce)')
 
@@ -88,6 +89,12 @@ export function useCountUp(target: number, start: boolean, duration = 1200) {
  * so the public page never depends on live customer data.
  */
 export const DEMO_SAMPLE = (() => {
-  const graded = scans.filter((s) => s.factors && s.detections.length >= 14 && s.detections.length <= 26)
-  return graded.find((s) => s.grade === 'g2' && s.detections.some((d) => d.label !== 'clear')) ?? graded[0] ?? scans.find((s) => s.factors)!
+  const firstPair = (s: (typeof scans)[number]) => s.kernels.filter((k) => k.pair === 0)
+  const graded = scans.filter((s) => s.chalk && firstPair(s).length >= 22 && firstPair(s).length <= 30)
+  const chalkyPair = (s: (typeof scans)[number]) => firstPair(s).filter((k) => (k.r_chalk ?? 0) >= 0.5).length >= 2
+  return graded.find((s) => s.chalk!.count_chalky_pct >= 5 && s.chalk!.count_chalky_pct < 12 && chalkyPair(s)) ?? graded[0] ?? scans.find((s) => s.chalk)!
 })()
+
+/** Kernels of the demo sample's first image pair (what the demos draw) and its whole-kernel reference length. */
+export const DEMO_KERNELS = DEMO_SAMPLE.kernels.filter((k) => k.pair === 0)
+export const DEMO_WHOLE = wholeKernelLength(DEMO_SAMPLE.kernels)

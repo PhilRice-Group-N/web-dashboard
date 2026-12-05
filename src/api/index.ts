@@ -4,7 +4,8 @@
  * As api-server routes land, replace each body with a `request()` call — signatures stay the same.
  */
 import { deviceEvents, devices, scans, suggestions } from '@/mocks/seed'
-import { FACTORS, GRADES, gradeSample, type Factor, type Grade } from '@/lib/grading'
+import { FACTORS, GRADES, type Factor, type Grade } from '@/lib/grading'
+import { chalkiness, estimateGrade, estimatedFactors } from '@/lib/chalkiness'
 import { sleep } from '@/lib/utils'
 import { API_BASE, ApiError } from './http'
 import { useSession } from '@/auth/session'
@@ -14,7 +15,7 @@ const currentName = () => {
   const s = useSession.getState().state
   return s.status === 'active' ? s.user.displayName : null
 }
-import type { AnalyticsFilters, Correction, GrainLabel, HealthResponse, ResultsQuery, Scan, Suggestion, TestGradingInput } from './types'
+import type { AnalyticsFilters, HealthResponse, ResultsQuery, Scan, Suggestion, TestGradingInput } from './types'
 
 export { ApiError, USE_MOCKS } from './http'
 
@@ -40,8 +41,14 @@ export async function getHealth(): Promise<HealthResponse> {
 
 // ---------- Results / scans ----------
 
+/** Chalky % at or above this flags a scan for attention. */
+export const HIGH_CHALK_PCT = 10
+
+export const chalkBand = (pct: number) => (pct < 5 ? 'low' : pct < HIGH_CHALK_PCT ? 'mid' : 'high')
+
+/** Failed runs, highly chalky samples, and runs whose RGB/NIR registration was poor (> 2 px). */
 export function scanNeedsAttention(s: Scan) {
-  return s.status === 'failed' || s.status === 'pending' || s.status === 'processing' || s.grade === 'off' || s.grade === 'g5'
+  return s.status === 'failed' || (s.chalk != null && s.chalk.count_chalky_pct >= HIGH_CHALK_PCT) || (s.registrationPx != null && s.registrationPx > 2)
 }
 
 export async function listScans(q: ResultsQuery): Promise<Scan[]> {
@@ -49,13 +56,13 @@ export async function listScans(q: ResultsQuery): Promise<Scan[]> {
   const term = q.search.trim().toLowerCase()
   return scans.filter((s) => {
     if (q.tab === 'attention' && !scanNeedsAttention(s)) return false
-    if (q.tab === 'corrected' && s.status !== 'corrected') return false
+    if (q.chalk !== 'all' && (!s.chalk || chalkBand(s.chalk.count_chalky_pct) !== q.chalk)) return false
     if (q.deviceId !== 'all' && s.deviceId !== q.deviceId) return false
     if (q.region !== 'all' && s.region !== q.region) return false
     if (q.from && s.capturedAt < q.from) return false
     if (q.to && s.capturedAt > `${q.to}T23:59:59`) return false
     if (term) {
-      const hay = [s.id, s.deviceId, s.operator, s.variety ?? '', s.grade ?? '', s.limitingFactor ?? '', s.status].join(' ').toLowerCase()
+      const hay = [s.id, s.deviceId, s.operator, s.variety ?? '', s.grade ?? '', s.limitingFactor ?? '', s.status, `model ${s.model.config}`].join(' ').toLowerCase()
       if (!hay.includes(term)) return false
     }
     return true
@@ -69,17 +76,19 @@ export async function getResultsSummary(region: string | 'all') {
   const yesterday = new Date(Date.now() - 86_400_000).toDateString()
   const scansToday = inRegion.filter((s) => new Date(s.capturedAt).toDateString() === today).length
   const scansYesterday = inRegion.filter((s) => new Date(s.capturedAt).toDateString() === yesterday).length
-  const graded = inRegion.filter((s) => s.grade)
-  const best = graded.reduce<Grade | null>((b, s) => (b === null || GRADES.indexOf(s.grade!) < GRADES.indexOf(b) ? s.grade : b), null)
-  const premium = graded.filter((s) => s.grade === 'premium').length
+  // Chalkiness KPIs over the last 7 days of completed runs.
+  const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString()
+  const recent = inRegion.filter((s) => s.chalk && s.capturedAt >= weekAgo)
+  const mean = (fn: (s: Scan) => number) => (recent.length ? recent.reduce((a, s) => a + fn(s), 0) / recent.length : null)
   const online = devices.filter((d) => d.status === 'active').length
   return {
     scansToday,
     scansDelta: scansToday - scansYesterday,
     online,
     totalDevices: devices.length,
-    topGrade: best,
-    premiumShare: graded.length ? (premium / graded.length) * 100 : 0,
+    avgChalkyPct: mean((s) => s.chalk!.count_chalky_pct),
+    meanRChalk: mean((s) => s.chalk!.mean_r_chalk),
+    recentRuns: recent.length,
     attentionCount: inRegion.filter(scanNeedsAttention).length,
   }
 }
@@ -88,43 +97,6 @@ export async function getScan(id: string): Promise<Scan> {
   await latency()
   const s = scans.find((x) => x.id === id)
   if (!s) throw new ApiError('Scan not found')
-  return structuredClone(s)
-}
-
-function applyFactorDelta(s: Scan, label: GrainLabel, delta: number) {
-  if (label === 'clear' || !s.factors) return
-  s.factors[label as Factor] = Math.max(0, +(s.factors[label as Factor] + delta).toFixed(2))
-}
-
-export async function saveCorrections(scanId: string, changes: { grain: number; to: GrainLabel }[]): Promise<Scan> {
-  await latency()
-  const s = scans.find((x) => x.id === scanId)
-  if (!s || !s.factors) throw new ApiError('Scan cannot be corrected')
-  const share = 100 / Math.max(1, s.totalGrains)
-  for (const c of changes) {
-    const det = s.detections.find((d) => d.grain === c.grain)
-    if (!det || det.label === c.to) continue
-    const before = s.grade!
-    applyFactorDelta(s, det.label, -share)
-    applyFactorDelta(s, c.to, share)
-    const result = gradeSample(s.factors)
-    const correction: Correction = {
-      id: crypto.randomUUID(),
-      grain: c.grain,
-      from: det.label,
-      to: c.to,
-      gradeBefore: before,
-      gradeAfter: result.grade,
-      at: new Date().toISOString(),
-      by: currentName() ?? 'Unknown',
-    }
-    det.label = c.to
-    det.confidence = 1
-    s.grade = result.grade
-    s.limitingFactor = result.limitingFactor
-    s.status = 'corrected'
-    s.corrections.unshift(correction)
-  }
   return structuredClone(s)
 }
 
@@ -150,9 +122,10 @@ export async function listDeviceScans(deviceId: string) {
 export interface AnalyticsPoint {
   date: string
   samples: number
+  avgChalkyPct: number
+  meanRChalk: number
   avgBroken: number
   avgChalky: number
-  avgBrewers: number
   avgDiscolored: number
   avgRed: number
   foreignMatter: number
@@ -182,13 +155,14 @@ export async function getAnalytics(f: AnalyticsFilters) {
     .map(([date, xs]) => ({
       date,
       samples: xs.length,
+      avgChalkyPct: avg(xs, (s) => s.chalk!.count_chalky_pct),
+      meanRChalk: +(xs.reduce((a, s) => a + s.chalk!.mean_r_chalk, 0) / xs.length).toFixed(3),
       avgBroken: avg(xs, (s) => s.factors!.broken),
       avgChalky: avg(xs, (s) => s.factors!.chalky),
-      avgBrewers: avg(xs, (s) => s.factors!.brewers),
       avgDiscolored: avg(xs, (s) => s.factors!.discolored),
       avgRed: avg(xs, (s) => s.factors!.red),
-      foreignMatter: avg(xs, (s) => s.foreignMatter),
-      paddy: avg(xs, (s) => s.paddy),
+      foreignMatter: avg(xs, (s) => s.foreignCount),
+      paddy: avg(xs, (s) => s.paddyCount),
       grades: Object.fromEntries(GRADES.map((g) => [g, xs.filter((s) => s.grade === g).length])) as Record<Grade, number>,
     }))
 
@@ -227,14 +201,14 @@ export async function getAnalytics(f: AnalyticsFilters) {
 }
 
 export const METRICS = {
-  broken: { label: 'Avg broken grains', unit: '%', get: (s: Scan) => s.factors!.broken },
-  chalky: { label: 'Avg chalkiness', unit: '%', get: (s: Scan) => s.factors!.chalky },
-  brewers: { label: 'Avg brewers', unit: '%', get: (s: Scan) => s.factors!.brewers },
-  discolored: { label: 'Avg discoloration', unit: '%', get: (s: Scan) => s.factors!.discolored },
-  red: { label: 'Avg red kernels', unit: '%', get: (s: Scan) => s.factors!.red },
-  foreignMatter: { label: 'Foreign matter', unit: '%', get: (s: Scan) => s.foreignMatter },
-  paddy: { label: 'Paddy count', unit: '', get: (s: Scan) => s.paddy },
-  totalGrains: { label: 'Total grains', unit: '', get: (s: Scan) => s.totalGrains },
+  chalky: { label: 'Chalky kernels', unit: '%', get: (s: Scan) => s.chalk!.count_chalky_pct },
+  meanRChalk: { label: 'Mean R_chalk', unit: '', get: (s: Scan) => s.chalk!.mean_r_chalk },
+  broken: { label: 'Est. broken kernels', unit: '%', get: (s: Scan) => s.factors!.broken },
+  discolored: { label: 'Discolored kernels', unit: '%', get: (s: Scan) => s.factors!.discolored },
+  red: { label: 'Red kernels', unit: '%', get: (s: Scan) => s.factors!.red },
+  foreignMatter: { label: 'Foreign matter', unit: '', get: (s: Scan) => s.foreignCount },
+  paddy: { label: 'Paddy count', unit: '', get: (s: Scan) => s.paddyCount },
+  totalGrains: { label: 'Kernels', unit: '', get: (s: Scan) => s.chalk!.kernel_count },
   samples: { label: 'Samples', unit: '', get: () => 1 },
 } as const
 export type MetricKey = keyof typeof METRICS
@@ -305,7 +279,9 @@ export async function submitTestGrading(input: TestGradingInput): Promise<Scan> 
   await sleep(1400)
   const usable = input.pairs.filter((p) => p.white && p.ir)
   if (!usable.length) throw new ApiError('Add at least one complete White-LED + IR image pair.')
-  const template = scans.find((s) => s.status === 'corrected' && s.grade === 'g3') ?? scans.find((s) => s.grade)!
+  const template = scans.find((s) => s.grade === 'g3') ?? scans.find((s) => s.grade)!
+  const kernels = template.kernels.filter((k) => k.pair < usable.length)
+  const estimate = estimateGrade(kernels)
   const s: Scan = {
     ...structuredClone(template),
     id: crypto.randomUUID(),
@@ -314,8 +290,14 @@ export async function submitTestGrading(input: TestGradingInput): Promise<Scan> 
     variety: input.variety || null,
     status: 'graded',
     capturedAt: new Date().toISOString(),
-    corrections: [],
-    batches: usable.length,
+    pairs: usable.length,
+    kernels,
+    chalk: chalkiness(kernels),
+    factors: estimatedFactors(kernels),
+    grade: estimate.grade,
+    limitingFactor: estimate.limitingFactor,
+    paddyCount: kernels.filter((k) => k.cls === 'paddy').length,
+    foreignCount: kernels.filter((k) => k.cls === 'foreign').length,
   }
   scans.unshift(s)
   return s

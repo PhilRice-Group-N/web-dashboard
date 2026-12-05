@@ -1,9 +1,9 @@
 import type { Factor, FactorValues, Grade } from '@/lib/grading'
+import type { ChalkinessSummary, Method, ModelConfig } from '@/lib/chalkiness'
 
-export type ScanStatus = 'graded' | 'corrected' | 'pending' | 'processing' | 'failed'
+export type ScanStatus = 'graded' | 'pending' | 'processing' | 'failed'
 export type DeviceStatus = 'active' | 'maintenance' | 'offline'
 export type EventLevel = 'info' | 'warn' | 'error'
-export type GrainLabel = 'clear' | Factor
 
 export interface Telemetry {
   cpu: number
@@ -23,31 +23,40 @@ export interface Device {
   telemetry: Telemetry | null
 }
 
-export interface Detection {
-  grain: number
-  /** Normalised 0..1 box in the image */
+/**
+ * Model class of a segmented object. The model's `clear` and `chalky` classes are both ordinary rice kernels here
+ * (`rice`): whether a rice kernel is chalky is decided by its measured `r_chalk`, not by the class label.
+ */
+export type KernelClass = 'rice' | 'discolored' | 'red' | 'paddy' | 'foreign'
+
+/**
+ * One segmented kernel (instance) in a run — field names follow the api-server kernel contract where it exists.
+ * The box is normalised 0..1 within its image pair; the mask is drawn from the box until real masks are served.
+ */
+export interface Kernel {
+  kernel: number
+  /** Image pair (frame) the kernel was captured in, 0-based */
+  pair: number
+  cls: KernelClass
+  confidence: number
+  /** chalky-mask ∩ grain-mask / grain-mask; null for non-rice objects */
+  r_chalk: number | null
+  length_mm: number
+  width_mm: number
   x: number
   y: number
   w: number
   h: number
   angle: number
-  label: GrainLabel
-  confidence: number
-  /** Grain length in mm (for size distribution) */
-  lengthMm: number
 }
 
-export interface Correction {
-  id: string
-  grain: number
-  from: GrainLabel
-  to: GrainLabel
-  gradeBefore: Grade
-  gradeAfter: Grade
-  at: string
-  by: string
+export interface RunModel {
+  config: ModelConfig
+  method: Method
+  version: string
 }
 
+/** A scan is one grading run over all image pairs of a sample. */
 export interface Scan {
   id: string
   deviceId: string
@@ -56,17 +65,21 @@ export interface Scan {
   region: string
   status: ScanStatus
   capturedAt: string
-  totalGrains: number
+  /** Image pairs (RGB + NIR frames) in the run */
+  pairs: number
+  kernels: Kernel[]
+  /** Chalkiness at the operational 0.50 threshold — the headline result */
+  chalk: ChalkinessSummary | null
+  /** Estimated PNS grade (count-based, image-only — never official) */
   factors: FactorValues | null
   grade: Grade | null
   limitingFactor: Factor | null
-  sizeClass: string
-  estimate: string
-  foreignMatter: number
-  paddy: number
-  batches: number
-  detections: Detection[]
-  corrections: Correction[]
+  paddyCount: number
+  foreignCount: number
+  model: RunModel
+  processingMs: number | null
+  /** ECC registration residual between RGB and NIR frames, in pixels */
+  registrationPx: number | null
   /** Seed for the generated sample image */
   seed: number
 }
@@ -88,7 +101,9 @@ export interface Suggestion {
 }
 
 export interface ResultsQuery {
-  tab: 'all' | 'attention' | 'corrected'
+  tab: 'all' | 'attention'
+  /** Chalky % band: low < 5, mid 5–10, high ≥ 10 */
+  chalk: 'all' | 'low' | 'mid' | 'high'
   search: string
   deviceId: string | 'all'
   region: string | 'all'

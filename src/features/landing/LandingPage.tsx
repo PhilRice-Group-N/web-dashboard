@@ -17,7 +17,7 @@ const LiveFleet = lazy(() => import('./sections/LiveFleet'))
 
 const STATS = [
   ['7 PNS grades', 'From Premium down to Off-Grade, following the national standard.'],
-  ['5 graded factors', 'Broken, chalky, brewers, discolored and red kernels.'],
+  ['Chalkiness first', 'Chalky % and mean R_chalk per sample, plus estimated broken, discolored and red kernels.'],
   [`${REGIONS.length} Visayas regions`, 'Devices deployed across Western, Central and Eastern Visayas and Negros Island.'],
   ['Real-time results', 'Scans appear in the dashboard seconds after capture.'],
 ]
