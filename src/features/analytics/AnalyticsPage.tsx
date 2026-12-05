@@ -2,25 +2,28 @@ import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { DropdownMenu } from 'radix-ui'
 import { ChevronDown, Download, Filter, Pencil, Plus, Save, Trash2 } from 'lucide-react'
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { METRICS, getAnalytics, getMetricSeries, listDevices } from '@/api'
 import type { AnalyticsFilters } from '@/api/types'
 import { PageBody, Topbar } from '@/components/layout/AppShell'
 import { Button } from '@/components/ui/button'
-import { Badge, Card, CardHeader, Kpi, Progress, Select, Skeleton } from '@/components/ui/primitives'
+import { Badge, Card, CardHeader, Kpi, Progress, Select, Skeleton, Tabs } from '@/components/ui/primitives'
+import { ChalkPct } from '@/components/grade'
+import { CHALKY_THRESHOLD, METHOD, MODEL_CONFIG, SWEEP_MAX, SWEEP_MIN, rChalkColor } from '@/lib/chalkiness'
 import { Modal } from '@/components/ui/sheet'
 import { Input } from '@/components/ui/primitives'
 import { FACTORS, FACTOR_LABEL, THRESHOLDS } from '@/lib/grading'
-import { downloadFile, fmtDayMonth, toCsv } from '@/lib/utils'
+import { cn, downloadFile, fmtDayMonth, toCsv } from '@/lib/utils'
 import { useUi } from '@/store'
-import { axisProps, chartTooltip, GRADE_SERIES, SERIES_COLORS } from './chartTheme'
+import { axisProps, chartTooltip, GRADE_SERIES } from './chartTheme'
 import { CustomChartView } from './CustomChartView'
 import { ChartEditor } from './ChartEditor'
 import { FilterSheet } from './FilterSheet'
 import { useAnalytics, type CustomChart } from './store'
 
-const FACTOR_COLORS = ['var(--grade-premium)', 'var(--grade-3)', 'var(--grade-2)', 'var(--grade-4)', 'var(--info)']
-const REGION_COLORS = ['var(--grade-premium)', 'var(--grade-2)', 'var(--grade-3)', 'var(--grade-4)', 'var(--info)', 'var(--grade-5)']
+const FACTOR_COLORS = ['var(--grade-4)', 'var(--info)', 'var(--grade-3)', 'var(--grade-5)']
+
+type AnalyticsData = Awaited<ReturnType<typeof getAnalytics>>
 
 export default function AnalyticsPage() {
   const region = useUi((s) => s.region)
@@ -45,12 +48,12 @@ export default function AnalyticsPage() {
           samples: p.samples,
           avg_chalky_pct: p.avgChalkyPct,
           mean_r_chalk: p.meanRChalk,
-          est_avg_broken: p.avgBroken,
-          avg_discolored: p.avgDiscolored,
-          avg_red: p.avgRed,
+          est_avg_broken_pct: p.avgBroken,
+          est_avg_discolored_pct: p.avgDiscolored,
+          est_avg_red_pct: p.avgRed,
           foreign_matter: p.foreignMatter,
           paddy: p.paddy,
-          ...Object.fromEntries(Object.entries(p.grades).map(([g, n]) => [`grade_${g}`, n])),
+          ...Object.fromEntries(Object.entries(p.grades).map(([g, n]) => [`est_grade_${g}`, n])),
         })),
       ),
     )
@@ -61,16 +64,20 @@ export default function AnalyticsPage() {
 
   return (
     <>
-      <Topbar title="Analytics" subtitle="Track grade distribution, limiting factors, and regional performance." />
+      <Topbar title="Analytics" subtitle="Chalkiness trends, model comparison and estimated PNS grades." />
       <PageBody>
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-          <Kpi label="Samples in range" value={data?.total ?? '–'} hint={`${data?.total ?? 0} samples within the current filter range`} />
-          <Kpi label="Average broken grains" value={data ? `${data.avgBroken.toFixed(2)}%` : '–'} hint={`PNS Premium ≤ ${THRESHOLDS.premium.broken}%`} />
-          <Kpi label="Premium / Grade 1 share" value={data ? `${data.premiumShare.toFixed(1)}%` : '–'} hint="Premium + Grade 1 share" />
+          <Kpi label="Samples in range" value={data?.total ?? '–'} hint={data ? `${data.kernels.toLocaleString()} rice kernels measured` : undefined} />
+          <Kpi
+            label="Avg chalky kernels"
+            value={data ? <ChalkPct pct={data.avgChalkyPct} className="font-normal" /> : '–'}
+            hint={`Kernels with R_chalk ≥ ${CHALKY_THRESHOLD.toFixed(2)}, by count`}
+          />
+          <Kpi label="Mean R_chalk" value={data ? data.meanRChalk.toFixed(3) : '–'} hint="Average chalky area ÷ kernel area" />
           <Kpi
             label="Most common limiting factor"
-            value={data?.topLimiting ? FACTOR_LABEL[data.topLimiting].replace(' grains', '') : '—'}
-            hint={`Across ${data?.total ?? 0} samples`}
+            value={data?.topLimiting ? FACTOR_LABEL[data.topLimiting].replace(' grains', '').replace(' kernels', '') : '—'}
+            hint="Of the estimated PNS grade"
           />
         </div>
 
@@ -125,15 +132,56 @@ export default function AnalyticsPage() {
         </div>
 
         {isLoading && !data ? (
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
             {Array.from({ length: 4 }, (_, i) => (
               <Skeleton key={i} className="h-80" />
             ))}
           </div>
         ) : (
           data && (
-            <div className="grid gap-4 lg:grid-cols-2">
-              <ChartCard title="Grade distribution over time" subtitle="7-PNS grade distribution over time" tags={['7-PNS', 'Samples']}>
+            <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+              <SectionLabel>Chalkiness</SectionLabel>
+              <ChartCard title="Chalkiness over time" subtitle="Daily average chalky % and mean R_chalk" tags={['Chalky %', 'Mean R_chalk']}>
+                <ChartBox>
+                  <LineChart data={data.series} margin={{ top: 8, right: 4, left: -18, bottom: 0 }}>
+                    <CartesianGrid stroke="var(--border)" />
+                    <XAxis dataKey="date" tickFormatter={fmtDayMonth} {...axisProps} minTickGap={16} />
+                    <YAxis yAxisId="pct" unit="%" {...axisProps} />
+                    <YAxis yAxisId="r" orientation="right" domain={[0, 'auto']} {...axisProps} />
+                    <Tooltip {...chartTooltip} labelFormatter={(l) => fmtDayMonth(String(l))} />
+                    <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11 }} />
+                    <Line yAxisId="pct" type="monotone" dataKey="avgChalkyPct" name="Chalky %" stroke="var(--grade-4)" strokeWidth={2} dot={false} />
+                    <Line yAxisId="r" type="monotone" dataKey="meanRChalk" name="Mean R_chalk" stroke="var(--primary)" strokeWidth={2} dot={false} strokeDasharray="5 3" />
+                  </LineChart>
+                </ChartBox>
+              </ChartCard>
+
+              <ChartCard
+                title="R_chalk distribution"
+                subtitle={`Every rice kernel in range · chalky at ≥ ${CHALKY_THRESHOLD.toFixed(2)}, borderline ${SWEEP_MIN.toFixed(2)}–${SWEEP_MAX.toFixed(2)}`}
+                tags={['Kernels']}
+              >
+                <ChartBox>
+                  <BarChart data={data.rHist} margin={{ top: 8, right: 8, left: -10, bottom: 0 }} barCategoryGap={1}>
+                    <CartesianGrid stroke="var(--border)" vertical={false} />
+                    <XAxis dataKey="from" {...axisProps} tickFormatter={(v) => Number(v).toFixed(1)} interval={3} />
+                    <YAxis scale="sqrt" allowDecimals={false} {...axisProps} />
+                    <Tooltip {...chartTooltip} cursor={{ fill: 'var(--muted)' }} labelFormatter={(l) => `R_chalk ${Number(l).toFixed(2)}–${(Number(l) + 0.05).toFixed(2)}`} />
+                    <Bar dataKey="kernels" name="Kernels" radius={[2, 2, 0, 0]}>
+                      {data.rHist.map((b) => (
+                        <Cell key={b.from} fill={rChalkColor(b.from + 0.025)} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ChartBox>
+              </ChartCard>
+
+              <BreakdownCard data={data} />
+
+              <ModelComparison models={data.models} />
+
+              <SectionLabel>Estimated PNS grade</SectionLabel>
+              <ChartCard title="Estimated grade distribution" subtitle="Samples per estimated PNS grade over time (by kernel count, not official)" tags={['7 grades', 'Samples']}>
                 <ChartBox>
                   <BarChart data={gradeData} margin={{ top: 8, right: 8, left: -22, bottom: 0 }} barCategoryGap="30%">
                     <CartesianGrid stroke="var(--border)" vertical={false} />
@@ -148,23 +196,27 @@ export default function AnalyticsPage() {
                 </ChartBox>
               </ChartCard>
 
-              <ChartCard title="Factor trends" subtitle="Average chalky and estimated broken kernels — dashed lines show Premium limits" tags={['Avg Chalky', 'Avg Broken']}>
+              <ChartCard
+                title="Defect trends"
+                subtitle="Daily average estimated broken, discolored and red kernels — dashed lines show Premium limits"
+                tags={['Broken', 'Discolored', 'Red']}
+              >
                 <ChartBox>
                   <LineChart data={data.series} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
                     <CartesianGrid stroke="var(--border)" />
                     <XAxis dataKey="date" tickFormatter={fmtDayMonth} {...axisProps} minTickGap={16} />
-                    <YAxis {...axisProps} />
+                    <YAxis unit="%" {...axisProps} />
                     <Tooltip {...chartTooltip} labelFormatter={(l) => fmtDayMonth(String(l))} />
                     <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11 }} />
-                    <ReferenceLine y={THRESHOLDS.premium.broken} stroke="var(--grade-premium)" strokeDasharray="4 4" />
-                    <ReferenceLine y={THRESHOLDS.premium.chalky} stroke="var(--grade-3)" strokeDasharray="4 4" />
-                    <Line type="monotone" dataKey="avgBroken" name="Avg Est. Broken" stroke="var(--grade-premium)" strokeWidth={2} dot={false} />
-                    <Line type="monotone" dataKey="avgChalkyPct" name="Avg Chalky %" stroke="var(--grade-3)" strokeWidth={2} dot={false} />
+                    <ReferenceLine y={THRESHOLDS.premium.broken} stroke="var(--info)" strokeDasharray="4 4" />
+                    <Line type="monotone" dataKey="avgBroken" name="Est. broken" stroke="var(--info)" strokeWidth={2} dot={false} />
+                    <Line type="monotone" dataKey="avgDiscolored" name="Discolored" stroke="var(--grade-3)" strokeWidth={2} dot={false} />
+                    <Line type="monotone" dataKey="avgRed" name="Red" stroke="var(--grade-5)" strokeWidth={2} dot={false} />
                   </LineChart>
                 </ChartBox>
               </ChartCard>
 
-              <ChartCard title="Limiting factor frequency" subtitle="Counts per limiting factor" tags={['Chalky', 'Broken', 'Discolored', 'Red']}>
+              <ChartCard title="Limiting factor frequency" subtitle="Which factor set each sample's estimated grade" tags={['Chalky', 'Broken', 'Discolored', 'Red']}>
                 <div className="space-y-4 px-4 pb-5 sm:px-5">
                   {FACTORS.map((fa, i) => (
                     <div key={fa}>
@@ -178,34 +230,7 @@ export default function AnalyticsPage() {
                 </div>
               </ChartCard>
 
-              <ChartCard title="By operator / rice variety" subtitle="Samples grouped by operator and variety" tags={['Operator · Variety']}>
-                <ChartBox>
-                  <BarChart data={data.byOperator} margin={{ top: 8, right: 8, left: -22, bottom: 0 }}>
-                    <CartesianGrid stroke="var(--border)" vertical={false} />
-                    <XAxis dataKey="operator" {...axisProps} />
-                    <YAxis allowDecimals={false} {...axisProps} />
-                    <Tooltip {...chartTooltip} cursor={{ fill: 'var(--muted)' }} />
-                    <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11 }} />
-                    {data.varieties.map((v, i) => (
-                      <Bar key={v} dataKey={v} fill={SERIES_COLORS[i % SERIES_COLORS.length]} radius={[3, 3, 0, 0]} />
-                    ))}
-                  </BarChart>
-                </ChartBox>
-              </ChartCard>
-
-              <ChartCard title="Region comparison" subtitle="Premium + Grade 1 share by region" tags={['Superadmin']}>
-                <div className="space-y-3.5 px-4 pb-5 sm:px-5">
-                  {data.regionShare.map((r, i) => (
-                    <div key={r.region} className="grid grid-cols-[110px_1fr_40px] items-center gap-3 text-xs sm:grid-cols-[150px_1fr_40px]">
-                      <span className="truncate font-semibold">{r.region}</span>
-                      <Progress value={r.share} color={REGION_COLORS[i % REGION_COLORS.length]} className="h-2" />
-                      <span className="text-right font-semibold">{r.share}%</span>
-                    </div>
-                  ))}
-                </div>
-              </ChartCard>
-
-              <ChartCard title="Foreign matter & paddy counts" subtitle="Daily average foreign matter (%) and paddy count" tags={['Foreign matter', 'Paddy']}>
+              <ChartCard title="Foreign matter & paddy" subtitle="Daily average count per sample" tags={['Foreign matter', 'Paddy']}>
                 <ChartBox>
                   <AreaChart data={data.series} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
                     <defs>
@@ -311,6 +336,86 @@ function CustomChartCard({ chart, filters, onEdit }: { chart: CustomChart; filte
     >
       <div className="mx-3 mb-4 rounded-lg border border-border bg-surface-2/50 p-2 sm:mx-5">
         {data ? <CustomChartView data={data} type={chart.type} primary={chart.primary} secondary={chart.secondary} height={260} /> : <Skeleton className="h-64" />}
+      </div>
+    </ChartCard>
+  )
+}
+
+function SectionLabel({ children }: { children: ReactNode }) {
+  return <h3 className="eyebrow -mb-1 pt-1 lg:col-span-2">{children}</h3>
+}
+
+function BreakdownCard({ data }: { data: AnalyticsData }) {
+  const [by, setBy] = useState<'variety' | 'device' | 'region'>('variety')
+  const rows = by === 'variety' ? data.byVariety : by === 'device' ? data.byDevice : data.byRegion
+  const max = Math.max(1, ...rows.map((r) => r.chalky))
+  return (
+    <ChartCard title="Chalkiness breakdown" subtitle="Average chalky % per group, most chalky first">
+      <div className="px-4 pb-5 sm:px-5">
+        <Tabs
+          value={by}
+          onChange={setBy}
+          className="mb-4 rounded-lg bg-surface-2 p-1"
+          items={[
+            { value: 'variety', label: 'Rice variety' },
+            { value: 'device', label: 'Device' },
+            { value: 'region', label: 'Region' },
+          ]}
+        />
+        <div className="space-y-3.5">
+          {rows.map((r) => (
+            <div key={r.name} className="grid grid-cols-[120px_1fr_88px] items-center gap-3 text-xs sm:grid-cols-[160px_1fr_96px]">
+              <span className="truncate font-semibold" title={r.name}>
+                {r.name}
+              </span>
+              <Progress value={(r.chalky / max) * 100} color={r.chalky >= 10 ? 'var(--grade-5)' : r.chalky >= 5 ? 'var(--grade-3)' : 'var(--grade-2)'} className="h-2" />
+              <span className="text-right">
+                <ChalkPct pct={r.chalky} /> <span className="text-fg-muted">· {r.runs}</span>
+              </span>
+            </div>
+          ))}
+          {!rows.length && <p className="text-xs text-fg-muted">No samples in range.</p>}
+        </div>
+      </div>
+    </ChartCard>
+  )
+}
+
+/** Four-way model comparison (A RGB, B NIR, C dual-branch, D early fusion) × quantification method. */
+function ModelComparison({ models }: { models: AnalyticsData['models'] }) {
+  return (
+    <ChartCard title="Model comparison" subtitle="Runs per model configuration and method in range" tags={['A–D', 'Methods']}>
+      <div className="overflow-x-auto px-4 pb-4 sm:px-5">
+        <table className="w-full min-w-[460px] text-xs">
+          <thead>
+            <tr className="eyebrow border-b border-border text-left">
+              <th className="py-2 font-semibold">Model</th>
+              <th className="py-2 font-semibold">Method</th>
+              <th className="py-2 text-right font-semibold">Runs</th>
+              <th className="py-2 text-right font-semibold">Chalky %</th>
+              <th className="py-2 text-right font-semibold">Mean R</th>
+              <th className="py-2 text-right font-semibold">ms / pair</th>
+            </tr>
+          </thead>
+          <tbody>
+            {models.map((m) => (
+              <tr key={m.config + m.method} className={cn('border-b border-border last:border-0', !m.runs && 'text-fg-muted')}>
+                <td className="py-2">
+                  <b>{m.config}</b> <span className="text-fg-muted">{MODEL_CONFIG[m.config]}</span>
+                </td>
+                <td className="py-2">{METHOD[m.method].split(' (')[0]}</td>
+                <td className="py-2 text-right tabular-nums">{m.runs}</td>
+                <td className="py-2 text-right">{m.chalky != null ? <ChalkPct pct={m.chalky} /> : '—'}</td>
+                <td className="py-2 text-right tabular-nums">{m.meanR?.toFixed(3) ?? '—'}</td>
+                <td className="py-2 text-right tabular-nums">{m.msPerPair ?? '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-3 text-[11px] leading-relaxed text-fg-muted">
+          Agreement with human evaluators (accuracy, sensitivity, specificity, F1, Cohen’s κ) is added once blind evaluation is available. Until then, these columns compare what
+          each model measured, not which is correct.
+        </p>
       </div>
     </ChartCard>
   )

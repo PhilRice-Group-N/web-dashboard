@@ -9,9 +9,11 @@ import { TeamHero } from './about/TeamHero'
 import { TeamSystemMap } from './about/TeamSystemMap'
 // "How it came together" strip is parked in ./about/BehindTheScenes.tsx — re-add <BehindTheScenes /> to bring it back.
 
+/** From the concept proposal. Add the thesis adviser here once confirmed. */
 const PARTNERS = [
-  { kind: 'Collaborator', n: '01', name: 'Team Member Name', role: 'Role / Title' },
-  { kind: 'Adviser', n: '02', name: 'Team Member Name', role: 'Role / Title' },
+  { kind: 'Host institution', n: '01', name: 'DA-PhilRice Central Experiment Station', role: 'NCT Rice Quality Laboratory, Science City of Muñoz, Nueva Ecija' },
+  { kind: 'Research collaborators', n: '02', name: 'Intra-PhilRice', role: 'Reference evaluation and pilot deployment to regional stations' },
+  { kind: 'Predecessor project', n: '03', name: 'CIT-U dual-spectrum rice grain prototype', role: 'The Raspberry Pi NoIR system this project continues' },
 ]
 
 export default function AboutPage() {
@@ -24,9 +26,10 @@ export default function AboutPage() {
             <Badge tone="gold" className="mb-5 uppercase">
               About us
             </Badge>
-            <h1 className="font-serif text-4xl leading-tight sm:text-5xl">AI-Powered Rice Quality Analytics</h1>
+            <h1 className="font-serif text-4xl leading-tight sm:text-5xl">Objective rice chalkiness, kernel by kernel</h1>
             <p className="mt-4 max-w-md text-sm leading-relaxed text-fg-muted">
-              We build affordable tools that bring laboratory-grade rice inspection to every mill, cooperative and field station in the country.
+              GrainVision is a thesis project continuing CIT-U’s dual-spectrum prototype: a low-cost RGB-NIR device that measures chalkiness for rice quality evaluation at
+              PhilRice.
             </p>
             <Button asChild caps className="mt-6">
               <a href="#contact" onClick={onAnchor}>
@@ -43,9 +46,9 @@ export default function AboutPage() {
         <SectionHead
           eyebrow="Collaborators"
           title="Partners in research and validation"
-          body="Researchers and advisers who helped validate the grading pipeline against manual inspection."
+          body="Where the system is evaluated, who validates it against human evaluators, and the work it builds on."
         />
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-3">
           {PARTNERS.map((p) => (
             <Card key={p.n} className="p-5">
               <div className="eyebrow">{p.kind}</div>
@@ -62,7 +65,7 @@ export default function AboutPage() {
           dark
           eyebrow="Core philosophy"
           title="Practical AI for real-world grain evaluation"
-          body="Models that run on inexpensive hardware, explain their decisions, and let people correct them."
+          body="Models that run on inexpensive hardware, show how they reach each result, and are checked against human evaluators."
         />
         <div className="flex gap-4 rounded-lg bg-forest p-6">
           <Quote className="size-6 shrink-0 text-gold" />

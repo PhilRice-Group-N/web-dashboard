@@ -1,6 +1,6 @@
 # Frontend plan — aligning web-dashboard with the backend and the concept proposal
 
-Status: Phases 1–2 done (2026-12-06); Phase 3 next.
+Status: Phases 1–3 done (2026-12-06); Phase 4 next.
 
 Sources:
 - ADR-007 frontend–backend alignment (`documentation-and-architecture` PR #15). Frontend review submitted, all gates approved; S-1 pending adviser confirmation.
@@ -47,7 +47,7 @@ Notes from implementation:
 - "Needs attention" = failed runs, chalky ≥ 10%, or RGB–NIR registration residual > 2 px.
 - Landing demos, Docs defect list and the calculator presets were updated at the same time, since they render the same data (no brewers, R_chalk labels).
 
-## Phase 3 — Remaining pages and public content (mock data)
+## Phase 3 — Remaining pages and public content (mock data) — **done, branch `feat/pages-content`**
 
 1. **Analytics**: chalkiness trend, `R_chalk` distribution, chalkiness by device and cultivar, **model comparison** (A–D, both methods); estimated PNS charts second.
 2. **Devices**: status + health only; map shows **all regions**.

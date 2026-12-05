@@ -140,6 +140,7 @@ export function TeamSystemMap() {
               )}
               <div className="p-3.5">
                 <div className="font-serif text-base">{m.name}</div>
+                <div className="text-[11px] text-fg-muted">{m.fullName}</div>
                 <div className="mt-1.5 flex flex-wrap gap-1">
                   {m.roles.map((r) => (
                     <span key={r} className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-fg-muted">

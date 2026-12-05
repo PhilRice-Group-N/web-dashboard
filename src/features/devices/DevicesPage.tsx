@@ -4,19 +4,21 @@ import { useQuery } from '@tanstack/react-query'
 import { Dialog } from 'radix-ui'
 import { ArrowLeft, Maximize2, Search, X } from 'lucide-react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
-import { listDeviceEvents, listDeviceScans, listDevices, listScans } from '@/api'
-import type { Device, DeviceStatus, EventLevel } from '@/api/types'
+import { listDeviceScans, listDevices, listScans } from '@/api'
+import type { Device, DeviceStatus } from '@/api/types'
 import { REGIONS } from '@/mocks/seed'
 import { PageBody, Topbar } from '@/components/layout/AppShell'
-import { GradeBadge } from '@/components/grade'
+import { ChalkPct, GradeBadge } from '@/components/grade'
 import { Button } from '@/components/ui/button'
-import { Badge, Card, CardHeader, Chip, EmptyState, ErrorState, Input, Kpi, Select, Skeleton } from '@/components/ui/primitives'
+import { Badge, Card, CardHeader, Chip, EmptyState, Input, Kpi, Select, Skeleton } from '@/components/ui/primitives'
 import { GRADES, GRADE_COLOR, GRADE_LABEL } from '@/lib/grading'
 import { cn, fmtDate, fmtFull, timeAgo } from '@/lib/utils'
 import { chartTooltip } from '@/features/analytics/chartTheme'
 import { RegionMap, STATUS_COLOR } from './RegionMap'
 
 /** Geist for KPI figures — tabular digits so counts don't shift width as they update. */
+/** CPU temperature at which the device is flagged (the Pi 5 throttles at 85 °C). */
+const TEMP_WARN = 70
 const GEIST = 'font-geist font-semibold tracking-tight tabular-nums'
 
 const STATUS_TONE: Record<DeviceStatus, 'green' | 'gold' | 'red'> = { active: 'green', maintenance: 'gold', offline: 'red' }
@@ -46,7 +48,8 @@ export default function DevicesPage() {
   const select = (id?: string) => navigate({ search: { device: id }, resetScroll: false })
 
   const active = devices?.filter((d) => d.status === 'active').length ?? 0
-  const avgQueue = devices?.length ? devices.reduce((a, d) => a + (d.telemetry?.queue ?? 0), 0) / devices.length : 0
+  const reporting = devices?.filter((d) => d.telemetry) ?? []
+  const hottest = reporting.length ? Math.max(...reporting.map((d) => d.telemetry!.temp)) : null
   const regionsUsed = new Set(devices?.map((d) => d.region)).size
 
   return (
@@ -58,16 +61,22 @@ export default function DevicesPage() {
           <Kpi label="Active devices" valueClassName={GEIST} value={active} hint={`${active} device${active === 1 ? '' : 's'} currently active`} />
           <Kpi label="Scans today" valueClassName={GEIST} value={scansToday} hint={`${scansToday} scans recorded today`} />
           <Kpi
-            label="Avg. queue depth"
+            label="Hottest device"
             valueClassName={GEIST}
-            value={avgQueue.toFixed(1).replace('.0', '')}
-            hint={avgQueue ? 'Some devices have a backlog' : 'No backlog across active devices'}
+            value={hottest != null ? `${hottest}°C` : '—'}
+            hint={
+              hottest == null
+                ? 'No device is reporting health'
+                : hottest >= TEMP_WARN
+                  ? `At or above ${TEMP_WARN}°C — check cooling`
+                  : `Below ${TEMP_WARN}°C (Pi 5 throttles at 85°C)`
+            }
           />
         </div>
 
-        <div className="grid gap-4 xl:grid-cols-[1fr_1.05fr]">
+        <div className="grid gap-4 xl:grid-cols-[1fr_1.05fr] [&>*]:min-w-0">
           <Card>
-            <CardHeader title="Visayas region map" subtitle="Fleet split by region with status pins and count labels. Click the map to expand it." actions={<MapLegend />} />
+            <CardHeader title="Region map" subtitle="Devices by region with status pins. Click the map to expand it." actions={<MapLegend />} />
             <button
               type="button"
               onClick={() => setMapOpen(true)}
@@ -89,7 +98,6 @@ export default function DevicesPage() {
                 `${devices?.filter((d) => d.status === 'offline').length ?? 0} offline`,
                 `${devices?.filter((d) => d.status === 'maintenance').length ?? 0} maintenance`,
                 `${scansToday} scans today`,
-                `Avg queue ${avgQueue.toFixed(1).replace('.0', '')}`,
               ].map((t) => (
                 <Badge key={t} tone="outline">
                   {t}
@@ -145,7 +153,7 @@ export default function DevicesPage() {
             </Card>
 
             <Card>
-              <CardHeader title="Device cards" subtitle="Device grid with short ID, status, and health summary" actions={<Badge tone="outline">{filtered.length} devices</Badge>} />
+              <CardHeader title="Device cards" subtitle="Status, last sync and health reported by each device" actions={<Badge tone="outline">{filtered.length} devices</Badge>} />
               <div className="grid gap-3 px-4 pb-4 sm:grid-cols-2 sm:px-5">
                 {isLoading && Array.from({ length: 2 }, (_, i) => <Skeleton key={i} className="h-40" />)}
                 {!isLoading && !filtered.length && <EmptyState className="sm:col-span-2" title="No devices match" body="Clear the filters to see the whole fleet." />}
@@ -160,7 +168,7 @@ export default function DevicesPage() {
         {selected ? (
           <DeviceDetail device={selected} onBack={() => select(undefined)} />
         ) : (
-          <EmptyState title="Select a device" body="Choose a device card or chip above to see its telemetry, grade distribution and events." />
+          <EmptyState title="Select a device" body="Choose a device card or chip above to see its health and recent results." />
         )}
       </PageBody>
       <MapExpanded open={mapOpen} onOpenChange={setMapOpen} devices={devices ?? []} region={region} onRegion={setRegion} onDevice={(id) => (select(id), setMapOpen(false))} />
@@ -204,7 +212,7 @@ function MapExpanded({
         <Dialog.Content className="anim-modal fixed top-1/2 left-1/2 z-50 flex h-[min(88dvh,820px)] w-[calc(100%-1.5rem)] max-w-6xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl focus:outline-none">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
             <div>
-              <Dialog.Title className="font-serif text-xl">Visayas region map</Dialog.Title>
+              <Dialog.Title className="font-serif text-xl">Region map</Dialog.Title>
               <Dialog.Description className="text-xs text-fg-muted">Click a region to filter the fleet. Click it again to clear.</Dialog.Description>
             </div>
             <div className="flex items-center gap-4">
@@ -288,13 +296,16 @@ function DeviceCard({ device, selected, onClick }: { device: Device; selected: b
       </div>
       <div className="mt-2.5 flex flex-wrap gap-1.5">
         <Badge tone="neutral">{device.region}</Badge>
-        <Badge tone="neutral">Last seen {fmtDate(device.lastSeen)}</Badge>
       </div>
-      <div className="mt-3 grid grid-cols-5 gap-1.5">
-        {(['cpu', 'memory', 'storage', 'temp', 'queue'] as const).map((k) => (
-          <div key={k} className="rounded-md bg-surface-2 px-1.5 py-1.5">
-            <div className="truncate text-[9px] text-fg-muted capitalize">{k === 'cpu' ? 'CPU' : k}</div>
-            <div className="text-xs font-semibold">{t ? (k === 'queue' ? t[k] : `${t[k]}${k === 'temp' ? '°' : '%'}`) : k === 'queue' ? 0 : '—'}</div>
+      <div className="mt-3 grid grid-cols-3 gap-1.5">
+        {[
+          ['CPU', t ? `${t.cpu}%` : '—'],
+          ['Temp', t ? `${t.temp}°C` : '—'],
+          ['Last sync', timeAgo(device.lastSeen)],
+        ].map(([k, v]) => (
+          <div key={k} className="rounded-md bg-surface-2 px-2 py-1.5">
+            <div className="truncate text-[9px] text-fg-muted">{k}</div>
+            <div className={cn('truncate text-xs font-semibold', k === 'Temp' && t && t.temp >= TEMP_WARN && 'text-danger')}>{v}</div>
           </div>
         ))}
       </div>
@@ -324,14 +335,13 @@ function Ring({ label, value, unit = '%', max = 100 }: { label: string; value: n
 }
 
 function DeviceDetail({ device, onBack }: { device: Device; onBack: () => void }) {
-  const [levels, setLevels] = useState<EventLevel[]>(['info', 'warn', 'error'])
-  const events = useQuery({ queryKey: ['device-events', device.id], queryFn: () => listDeviceEvents(device.id) })
   const { data: scans } = useQuery({ queryKey: ['device-scans', device.id], queryFn: () => listDeviceScans(device.id) })
   const t = device.telemetry
 
   const dist = GRADES.map((g) => ({ grade: g, name: GRADE_LABEL[g], value: scans?.filter((s) => s.grade === g).length ?? 0 }))
   const total = dist.reduce((a, d) => a + d.value, 0)
-  const shownEvents = events.data?.filter((e) => levels.includes(e.level)) ?? []
+  const graded = scans?.filter((s) => s.chalk) ?? []
+  const avgChalky = graded.length ? graded.reduce((a, s) => a + s.chalk!.count_chalky_pct, 0) / graded.length : null
 
   return (
     <Card className="p-4 sm:p-5">
@@ -352,7 +362,7 @@ function DeviceDetail({ device, onBack }: { device: Device; onBack: () => void }
         {[
           ['Device ID', device.id],
           ['Region', device.region],
-          ['Last seen', `${fmtFull(device.lastSeen)} · ${timeAgo(device.lastSeen)}`],
+          ['Last sync', `${fmtFull(device.lastSeen)} · ${timeAgo(device.lastSeen)}`],
           ['Registered', fmtDate(device.registeredAt)],
         ].map(([k, v]) => (
           <div key={k} className="rounded-lg bg-surface-2 p-3">
@@ -364,17 +374,21 @@ function DeviceDetail({ device, onBack }: { device: Device; onBack: () => void }
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_300px]">
         <div className="rounded-lg bg-surface-2 p-4">
-          <div className="text-sm font-semibold">Telemetry{!t && ' · No telemetry available'}</div>
-          <div className="mt-4 grid grid-cols-3 gap-4 sm:grid-cols-5">
+          <div className="text-sm font-semibold">Health{!t && ' · Not reported since the device went offline'}</div>
+          <div className="mt-4 flex flex-wrap items-center gap-6">
             <Ring label="CPU" value={t?.cpu ?? null} />
-            <Ring label="Memory" value={t?.memory ?? null} />
-            <Ring label="Storage" value={t?.storage ?? null} />
-            <Ring label="Temp" value={t?.temp ?? null} unit="°" max={85} />
-            <Ring label="Queue" value={t?.queue ?? 0} unit="" max={10} />
+            <Ring label="Temp" value={t?.temp ?? null} unit="°C" max={85} />
+            <div className="min-w-40 flex-1 space-y-2 text-xs">
+              <div className="rounded-md bg-surface p-3">
+                <div className="text-fg-muted">Avg chalky (recent {graded.length} runs)</div>
+                <div className="mt-0.5 text-lg">{avgChalky != null ? <ChalkPct pct={avgChalky} /> : '—'}</div>
+              </div>
+              <p className="text-[11px] text-fg-muted">Health is sent with the device heartbeat. The ring turns gold at 65% and red at 85% of its range.</p>
+            </div>
           </div>
         </div>
         <div className="rounded-lg bg-surface-2 p-4">
-          <div className="text-sm font-semibold">Grade distribution</div>
+          <div className="text-sm font-semibold">Estimated grade distribution</div>
           <div className="relative mx-auto h-40 w-40">
             <ResponsiveContainer>
               <PieChart>
@@ -405,7 +419,7 @@ function DeviceDetail({ device, onBack }: { device: Device; onBack: () => void }
         </div>
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-4">
         <div className="rounded-lg bg-surface-2 p-4">
           <div className="mb-3 text-sm font-semibold">Recent scans</div>
           {!scans?.length ? (
@@ -415,7 +429,7 @@ function DeviceDetail({ device, onBack }: { device: Device; onBack: () => void }
               <table className="w-full min-w-[440px] text-xs">
                 <thead>
                   <tr className="eyebrow border-b border-border text-left">
-                    {['Date', 'Variety', 'Operator', 'Grade', 'Status', ''].map((h) => (
+                    {['Date', 'Variety', 'Operator', 'Chalky', 'Est. grade', 'Status', ''].map((h) => (
                       <th key={h} className="px-3 py-2 font-semibold">
                         {h}
                       </th>
@@ -428,7 +442,8 @@ function DeviceDetail({ device, onBack }: { device: Device; onBack: () => void }
                       <td className="px-3 py-2.5 whitespace-nowrap">{fmtFull(s.capturedAt)}</td>
                       <td className="px-3 py-2.5 text-fg-muted">{s.variety ?? '—'}</td>
                       <td className="px-3 py-2.5">{s.operator}</td>
-                      <td className="px-3 py-2.5">{s.grade ? <GradeBadge grade={s.grade} /> : '—'}</td>
+                      <td className="px-3 py-2.5">{s.chalk ? <ChalkPct pct={s.chalk.count_chalky_pct} /> : '—'}</td>
+                      <td className="px-3 py-2.5">{s.grade ? <GradeBadge grade={s.grade} short /> : '—'}</td>
                       <td className="px-3 py-2.5 text-fg-muted">{s.status}</td>
                       <td className="px-3 py-2.5">
                         <Link to="/scans/$scanId" params={{ scanId: s.id }} className="font-semibold hover:underline">
@@ -440,46 +455,6 @@ function DeviceDetail({ device, onBack }: { device: Device; onBack: () => void }
                 </tbody>
               </table>
             </div>
-          )}
-        </div>
-
-        <div className="rounded-lg bg-surface-2 p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-semibold">Device events</span>
-            <div className="flex gap-1.5">
-              {(['info', 'warn', 'error'] as const).map((l) => (
-                <Chip key={l} active={levels.includes(l)} onClick={() => setLevels((ls) => (ls.includes(l) ? ls.filter((x) => x !== l) : [...ls, l]))} className="uppercase">
-                  {l}
-                </Chip>
-              ))}
-            </div>
-          </div>
-          {events.isLoading ? (
-            <Skeleton className="h-32" />
-          ) : events.isError ? (
-            <ErrorState title="Failed to load device events." body="Try again to refresh the timeline." onRetry={() => events.refetch()} />
-          ) : !shownEvents.length ? (
-            <EmptyState title="No device events yet" body="Events will appear here once the device sends telemetry or status updates." className="bg-surface" />
-          ) : (
-            <ol className="space-y-3">
-              {shownEvents.map((e, i) => (
-                <li key={e.id} className="flex items-start gap-3">
-                  <span
-                    className="flex size-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold text-white"
-                    style={{ background: e.level === 'error' ? 'var(--danger)' : e.level === 'warn' ? 'var(--grade-4)' : 'var(--primary)' }}
-                  >
-                    {i + 1}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-semibold">{e.message}</div>
-                    <div className="text-[11px] text-fg-muted">{fmtFull(e.at)}</div>
-                  </div>
-                  <Badge tone={e.level === 'error' ? 'red' : e.level === 'warn' ? 'gold' : 'outline'} className="uppercase">
-                    {e.level}
-                  </Badge>
-                </li>
-              ))}
-            </ol>
           )}
         </div>
       </div>

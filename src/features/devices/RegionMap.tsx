@@ -48,15 +48,16 @@ export function RegionMap({
 }) {
   const byRegion = new Map<string, Device[]>()
   for (const d of devices) byRegion.set(d.region, [...(byRegion.get(d.region) ?? []), d])
-  // Labels/strokes are authored for a 400-unit-wide map; scale them to the zoomed viewBox.
-  const k = FOCUS.w / 400
+  // Labels/pins are authored for a 400-unit-wide map; scale them to the viewBox. The whole-country view is
+  // shown small, so labels get an extra boost to stay readable.
+  const k = (FOCUS.w / 400) * 1.9
 
   return (
     <svg
       viewBox={`${FOCUS.x} ${FOCUS.y} ${FOCUS.w} ${FOCUS.h}`}
       className={cn('h-full w-full', !interactive && 'pointer-events-none', className)}
       role="img"
-      aria-label="Map of the Visayas regions with device locations"
+      aria-label="Map of the Philippine regions with device locations"
     >
       {PH_REGIONS.map((r) => {
         const inScope = REGIONS.includes(r.name)
@@ -78,9 +79,9 @@ export function RegionMap({
                     : 'color-mix(in oklab, var(--gold) 38%, var(--surface))'
             }
             stroke={inScope ? 'color-mix(in oklab, var(--gold) 55%, var(--fg))' : 'color-mix(in oklab, var(--fg) 15%, transparent)'}
-            strokeWidth={0.6 * k}
+            strokeWidth={0.3 * k}
           >
-            <title>{inScope ? r.name : `${r.name} (outside deployment area)`}</title>
+            <title>{r.name}</title>
           </path>
         )
       })}

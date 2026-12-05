@@ -3,14 +3,13 @@ import type { ChalkinessSummary, Method, ModelConfig } from '@/lib/chalkiness'
 
 export type ScanStatus = 'graded' | 'pending' | 'processing' | 'failed'
 export type DeviceStatus = 'active' | 'maintenance' | 'offline'
-export type EventLevel = 'info' | 'warn' | 'error'
 
+/** Health the Pi reports with its heartbeat (ADR-007 S-4: status + CPU and temperature only). */
 export interface Telemetry {
+  /** CPU load, % */
   cpu: number
-  memory: number
-  storage: number
+  /** SoC temperature, °C (the Pi 5 throttles at 85 °C) */
   temp: number
-  queue: number
 }
 
 export interface Device {
@@ -82,14 +81,6 @@ export interface Scan {
   registrationPx: number | null
   /** Seed for the generated sample image */
   seed: number
-}
-
-export interface DeviceEvent {
-  id: string
-  deviceId: string
-  level: EventLevel
-  message: string
-  at: string
 }
 
 export interface Suggestion {

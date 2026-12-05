@@ -3,7 +3,7 @@
  * Most still read/write in-memory mock data with simulated latency (see `USE_MOCKS` in ./http).
  * As api-server routes land, replace each body with a `request()` call — signatures stay the same.
  */
-import { deviceEvents, devices, scans, suggestions } from '@/mocks/seed'
+import { devices, scans, suggestions } from '@/mocks/seed'
 import { FACTORS, GRADES, type Factor, type Grade } from '@/lib/grading'
 import { chalkiness, estimateGrade, estimatedFactors } from '@/lib/chalkiness'
 import { sleep } from '@/lib/utils'
@@ -107,11 +107,6 @@ export async function listDevices() {
   return structuredClone(devices)
 }
 
-export async function listDeviceEvents(deviceId: string) {
-  await latency()
-  return deviceEvents.filter((e) => e.deviceId === deviceId).sort((a, b) => b.at.localeCompare(a.at))
-}
-
 export async function listDeviceScans(deviceId: string) {
   await latency()
   return scans.filter((s) => s.deviceId === deviceId).slice(0, 8)
@@ -169,34 +164,48 @@ export async function getAnalytics(f: AnalyticsFilters) {
   const limiting = Object.fromEntries(FACTORS.map((fa) => [fa, rows.filter((s) => s.limitingFactor === fa).length])) as Record<Factor, number>
   const topLimiting = (Object.entries(limiting) as [Factor, number][]).sort((a, b) => b[1] - a[1])[0]
 
-  const operators = [...new Set(rows.map((s) => s.operator))].sort()
-  const varieties = [...new Set(rows.map((s) => s.variety ?? 'Unspecified'))].sort()
-  const byOperator = operators.map((op) => {
-    const xs = rows.filter((s) => s.operator === op)
-    return { operator: op, ...Object.fromEntries(varieties.map((v) => [v, xs.filter((s) => (s.variety ?? 'Unspecified') === v).length])) }
-  })
+  // Chalkiness grouped by a key, sorted most chalky first.
+  const groupChalk = (key: (s: Scan) => string) =>
+    [...new Set(rows.map(key))]
+      .map((name) => {
+        const xs = rows.filter((s) => key(s) === name)
+        return { name, runs: xs.length, chalky: avg(xs, (s) => s.chalk!.count_chalky_pct), meanR: +(xs.reduce((a, s) => a + s.chalk!.mean_r_chalk, 0) / xs.length).toFixed(3) }
+      })
+      .sort((a, b) => b.chalky - a.chalky)
+  const deviceName = Object.fromEntries(devices.map((d) => [d.id, d.name]))
 
-  const regions = [...new Set(scans.map((s) => s.region))]
-  const regionShare = regions
-    .map((region) => {
-      const xs = rows.filter((s) => s.region === region)
-      const good = xs.filter((s) => s.grade === 'premium' || s.grade === 'g1').length
-      return { region, share: xs.length ? Math.round((good / xs.length) * 100) : 0, count: xs.length }
-    })
-    .sort((a, b) => b.share - a.share)
+  // Per-kernel R_chalk histogram (0.05 bins) over every rice kernel in range.
+  const rHist = Array.from({ length: 20 }, (_, i) => ({ from: +(i * 0.05).toFixed(2), kernels: 0 }))
+  for (const s of rows) for (const k of s.kernels) if (k.r_chalk != null) rHist[Math.min(19, Math.floor(k.r_chalk / 0.05))]!.kernels++
 
-  const premiumShare = rows.length ? (rows.filter((s) => s.grade === 'premium' || s.grade === 'g1').length / rows.length) * 100 : 0
+  // Four-way model comparison: configuration × quantification method.
+  const models = (['A', 'B', 'C', 'D'] as const).flatMap((config) =>
+    (['end_to_end', 'two_stage'] as const).map((method) => {
+      const xs = rows.filter((s) => s.model.config === config && s.model.method === method)
+      return {
+        config,
+        method,
+        runs: xs.length,
+        chalky: xs.length ? avg(xs, (s) => s.chalk!.count_chalky_pct) : null,
+        meanR: xs.length ? +(xs.reduce((a, s) => a + s.chalk!.mean_r_chalk, 0) / xs.length).toFixed(3) : null,
+        msPerPair: xs.length ? Math.round(xs.reduce((a, s) => a + (s.processingMs ?? 0) / Math.max(1, s.pairs), 0) / xs.length) : null,
+      }
+    }),
+  )
 
   return {
     total: rows.length,
-    avgBroken: avg(rows, (s) => s.factors!.broken),
-    premiumShare,
+    avgChalkyPct: avg(rows, (s) => s.chalk!.count_chalky_pct),
+    meanRChalk: rows.length ? +(rows.reduce((a, s) => a + s.chalk!.mean_r_chalk, 0) / rows.length).toFixed(3) : 0,
+    kernels: rows.reduce((a, s) => a + s.chalk!.kernel_count, 0),
     topLimiting: topLimiting && topLimiting[1] > 0 ? topLimiting[0] : null,
     series,
     limiting,
-    byOperator,
-    varieties,
-    regionShare,
+    rHist,
+    models,
+    byVariety: groupChalk((s) => s.variety ?? 'Unspecified'),
+    byDevice: groupChalk((s) => deviceName[s.deviceId] ?? s.deviceId),
+    byRegion: groupChalk((s) => s.region),
   }
 }
 
@@ -278,7 +287,7 @@ export async function createSuggestion(input: { title: string; details: string }
 export async function submitTestGrading(input: TestGradingInput): Promise<Scan> {
   await sleep(1400)
   const usable = input.pairs.filter((p) => p.white && p.ir)
-  if (!usable.length) throw new ApiError('Add at least one complete White-LED + IR image pair.')
+  if (!usable.length) throw new ApiError('Add at least one complete RGB + NIR image pair.')
   const template = scans.find((s) => s.grade === 'g3') ?? scans.find((s) => s.grade)!
   const kernels = template.kernels.filter((k) => k.pair < usable.length)
   const estimate = estimateGrade(kernels)

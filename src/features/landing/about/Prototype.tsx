@@ -4,12 +4,14 @@ import { Section, SectionHead } from '../PublicLayout'
 /** 3D model render of the rig (original PNG kept in screenshots/Team/prototype.png). */
 const PROTOTYPE_IMAGE = { src: '/about/prototype.jpg', width: 992, height: 706 }
 
+/** From the concept proposal's hardware design. */
 const PARTS = [
-  { n: '1', label: 'Touchscreen', body: 'Operator starts a session and sees the result on the device.' },
-  { n: '2', label: 'Dual cameras', body: 'One white-LED camera and one infrared camera capture the same tray.' },
-  { n: '3', label: 'Lighting', body: 'Switchable white and infrared LEDs give consistent, shadow-free images.' },
-  { n: '4', label: 'Sample tray', body: 'Grains are spread on black felt at a fixed distance from the cameras.' },
-  { n: '5', label: 'Raspberry Pi', body: 'Captures, uploads to the API and shows the grade — no lab PC needed.' },
+  { n: '1', label: 'Slit hopper with vibration levelers', body: 'Feeds the sample and spreads kernels into a single layer.' },
+  { n: '2', label: 'Indexed belt conveyor', body: 'A stepper motor moves the belt one frame at a time, so every kernel is imaged once.' },
+  { n: '3', label: 'Pi NoIR camera + 850 nm filter', body: 'One camera captures each frame twice — under white light and near-infrared — then the two are aligned.' },
+  { n: '4', label: 'Switched white and NIR LEDs', body: 'Lighting alternates per capture so both images see the same kernels in the same place.' },
+  { n: '5', label: 'Raspberry Pi 5 with touchscreen', body: 'Runs the model on the device with active cooling; works without internet and syncs results later.' },
+  { n: '6', label: 'Light-tight acrylic enclosure', body: 'Blocks room light so every image is taken under the same conditions.' },
 ]
 
 /** Line-art "blueprint" of the capture rig with numbered callouts matching PARTS. Purely illustrative. */
@@ -77,7 +79,7 @@ export function PrototypeSection() {
       <SectionHead
         eyebrow="The prototype"
         title="Lab-grade inspection in a small box"
-        body="A low-cost capture rig built around a Raspberry Pi: two cameras, controlled lighting and a fixed tray, so every image is taken the same way."
+        body="A low-cost rig built around a Raspberry Pi 5: kernels flow from a hopper onto a conveyor and are imaged under white and near-infrared light inside a light-tight box."
       />
       <div className="grid items-start gap-6 lg:grid-cols-[1.3fr_1fr]">
         <figure>

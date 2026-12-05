@@ -22,9 +22,9 @@ export function GradeCalculator() {
   return (
     <Section id="grader">
       <SectionHead
-        eyebrow="Try the grader · PNS/BAFS 290:2025"
+        eyebrow="Try the grader · estimated PNS/BAFS 290:2025 grade"
         title="The strictest factor decides the grade"
-        body="Move the sliders to see how the national standard grades a sample. Each factor qualifies for its own grade — the final grade is the worst of them."
+        body="Move the sliders to see how the national standard grades a sample. Each factor qualifies for its own grade — the final grade is the worst of them. GrainVision estimates these percentages by kernel count from images; the standard itself grades by weight."
       />
       <div className="mb-5 flex flex-wrap gap-1.5">
         {PRESETS.map((p) => (
@@ -73,7 +73,7 @@ export function GradeCalculator() {
 
         <Card className="flex flex-col justify-between gap-6 p-5 lg:sticky lg:top-20 lg:self-start">
           <div>
-            <div className="eyebrow">Final grade</div>
+            <div className="eyebrow">Estimated grade</div>
             <div
               key={result.grade}
               className="anim-rise mt-2 font-serif text-5xl leading-none"
@@ -95,7 +95,10 @@ export function GradeCalculator() {
             <div className="eyebrow mb-2">Grade ladder</div>
             <GradeLadder current={result.grade} />
           </div>
-          <p className="text-[11px] text-fg-muted">On a real device these percentages are measured automatically from every kernel in the sample.</p>
+          <p className="text-[11px] text-fg-muted">
+            On the device, chalky comes from each kernel’s R_chalk (≥ 0.50) and broken from kernel length (under half a whole kernel). Brewers are not measured. This is an
+            estimate, not an official grade.
+          </p>
         </Card>
       </div>
     </Section>

@@ -1,4 +1,4 @@
-import type { Device, DeviceEvent, Kernel, KernelClass, RunModel, Scan, ScanStatus, Suggestion } from '@/api/types'
+import type { Device, Kernel, KernelClass, RunModel, Scan, ScanStatus, Suggestion } from '@/api/types'
 import { chalkiness, estimateGrade, estimatedFactors } from '@/lib/chalkiness'
 
 /** Deterministic PRNG so mock data is stable across reloads. */
@@ -19,8 +19,27 @@ function uuid(r: () => number) {
   return `${seg(8)}-${seg(4)}-4${seg(3)}-${'89ab'[Math.floor(r() * 4)]}${seg(3)}-${seg(12)}`
 }
 
-/** Deployment scope: Visayas regions only (names match src/features/devices/phRegions.ts). */
-export const REGIONS = ['Western Visayas', 'Negros Island Region', 'Central Visayas', 'Eastern Visayas']
+/** All Philippine regions, north to south (names match src/features/devices/phRegions.ts). Regions are a filter only. */
+export const REGIONS = [
+  'Ilocos Region',
+  'Cordillera',
+  'Cagayan Valley',
+  'Central Luzon',
+  'National Capital Region',
+  'CALABARZON',
+  'MIMAROPA',
+  'Bicol Region',
+  'Western Visayas',
+  'Negros Island Region',
+  'Central Visayas',
+  'Eastern Visayas',
+  'Zamboanga Peninsula',
+  'Northern Mindanao',
+  'Davao Region',
+  'SOCCSKSARGEN',
+  'Caraga',
+  'BARMM',
+]
 
 const NOW = Date.now()
 const MIN = 60_000
@@ -30,16 +49,16 @@ export const devices: Device[] = [
   {
     id: '82b6db49-1f2a-4c3e-9a51-7d0c2e8f4b11',
     name: 'Raspberry Pi Kiosk',
-    region: 'Western Visayas',
+    region: 'Central Luzon',
     status: 'active',
     lastSeen: new Date(NOW - 2 * MIN).toISOString(),
     registeredAt: new Date(NOW - 70 * DAY).toISOString(),
-    telemetry: { cpu: 38, memory: 61, storage: 44, temp: 52, queue: 0 },
+    telemetry: { cpu: 38, temp: 52 },
   },
   {
     id: '6d6d7340-0786-4438-afae-0c85246df650',
     name: 'Pi-new',
-    region: 'Central Visayas',
+    region: 'Cagayan Valley',
     status: 'offline',
     lastSeen: new Date(NOW - 3 * DAY).toISOString(),
     registeredAt: new Date(NOW - 3 * DAY - 40 * MIN).toISOString(),
@@ -175,15 +194,6 @@ function makeScans(): Scan[] {
 }
 
 export const scans: Scan[] = makeScans()
-
-export const deviceEvents: DeviceEvent[] = [
-  { id: 'e1', deviceId: devices[1]!.id, level: 'info', message: 'Device heartbeat received', at: new Date(NOW - 3 * DAY - 5 * MIN).toISOString() },
-  { id: 'e2', deviceId: devices[1]!.id, level: 'info', message: 'Queue depth returned to zero', at: new Date(NOW - 3 * DAY - 12 * MIN).toISOString() },
-  { id: 'e3', deviceId: devices[1]!.id, level: 'error', message: 'Device went offline', at: new Date(NOW - 3 * DAY).toISOString() },
-  { id: 'e4', deviceId: devices[0]!.id, level: 'info', message: 'Device heartbeat received', at: new Date(NOW - 2 * MIN).toISOString() },
-  { id: 'e5', deviceId: devices[0]!.id, level: 'warn', message: 'Camera exposure auto-adjusted', at: new Date(NOW - 50 * MIN).toISOString() },
-  { id: 'e6', deviceId: devices[0]!.id, level: 'info', message: 'Model weights updated to v2.3', at: new Date(NOW - 2 * DAY).toISOString() },
-]
 
 export const suggestions: Suggestion[] = [
   {

@@ -35,9 +35,7 @@ export function ContactTeam() {
             style={{ animationDelay: `${i * 90}ms` }}
           >
             <div className="min-w-0 flex-1">
-              <div className="font-serif text-base leading-tight">
-                {m.name} <span className="text-fg-muted">{m.surname}</span>
-              </div>
+              <div className="font-serif text-base leading-tight">{m.fullName}</div>
               <div className="text-[11px] text-fg-muted">{m.blurb}</div>
               <a href={`mailto:${m.email}`} className="mt-1 block truncate text-xs font-medium text-primary hover:underline">
                 {m.email}
