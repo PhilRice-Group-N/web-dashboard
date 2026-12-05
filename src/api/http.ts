@@ -36,6 +36,12 @@ export const setTokenProvider = (fn: typeof tokenProvider) => {
   tokenProvider = fn
 }
 
+/** Called when an authenticated request gets 401, so the session can be re-checked. */
+let onUnauthorized: () => void = () => {}
+export const setUnauthorizedHandler = (fn: () => void) => {
+  onUnauthorized = fn
+}
+
 export async function request<T>(path: string, init: RequestInit & { json?: unknown; auth?: boolean } = {}): Promise<T> {
   const { json, auth = true, headers, ...rest } = init
   const h = new Headers(headers)
@@ -56,6 +62,8 @@ export async function request<T>(path: string, init: RequestInit & { json?: unkn
   const requestId = res.headers.get('X-Request-ID') ?? undefined
   const body: unknown = res.status === 204 ? null : await res.json().catch(() => null)
   if (res.ok) return body as T
+  // /v1/auth/me handles its own 401 (refresh, then sign out); anything else re-runs that check.
+  if (res.status === 401 && auth && path !== '/v1/auth/me') onUnauthorized()
   if (isEnvelope(body)) throw new ApiError(body.message, res.status, body.error, body.request_id ?? requestId, body.details ?? {})
   throw new ApiError(`Request failed (${res.status}).`, res.status, `http_${res.status}`, requestId)
 }

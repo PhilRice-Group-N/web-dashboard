@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Menu, X } from 'lucide-react'
 import { BRAND } from '@/lib/brand'
-import { useAuth } from '@/store'
+import { homeFor, useCurrentUser } from '@/auth'
 import { cn } from '@/lib/utils'
 import { Logo } from '@/components/layout/Logo'
 
@@ -18,7 +18,8 @@ const LINKS = [
 export function PublicHeader({ tone = 'dark', overlay = false }: { tone?: 'dark' | 'light'; overlay?: boolean }) {
   const [open, setOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
-  const user = useAuth((s) => s.user)
+  const user = useCurrentUser()
+  const dashboard = user ? homeFor(user.role) : '/login'
   useEffect(() => {
     if (!overlay) return
     const onScroll = () => setScrolled(window.scrollY > 24)
@@ -47,7 +48,7 @@ export function PublicHeader({ tone = 'dark', overlay = false }: { tone?: 'dark'
             <a href={BRAND.githubUrl} target="_blank" rel="noreferrer" className="opacity-85 hover:opacity-100">
               GitHub
             </a>
-            <Link to={user ? '/results' : '/login'} className={cn('rounded-full border px-3.5 py-1.5 transition-colors', dark ? 'border-forest-fg/40' : 'border-fg/25')}>
+            <Link to={dashboard} className={cn('rounded-full border px-3.5 py-1.5 transition-colors', dark ? 'border-forest-fg/40' : 'border-fg/25')}>
               {user ? 'Dashboard' : 'Log in'}
             </Link>
           </nav>
@@ -71,7 +72,7 @@ export function PublicHeader({ tone = 'dark', overlay = false }: { tone?: 'dark'
             <a href={BRAND.githubUrl} className="rounded px-2 py-2.5">
               GitHub
             </a>
-            <Link to={user ? '/results' : '/login'} className="mt-2 rounded-lg bg-gold px-3 py-2.5 text-center font-semibold text-forest">
+            <Link to={dashboard} className="mt-2 rounded-lg bg-gold px-3 py-2.5 text-center font-semibold text-forest">
               {user ? 'Open dashboard' : 'Log in'}
             </Link>
           </nav>

@@ -7,7 +7,8 @@ import { Badge, Card, Input } from '@/components/ui/primitives'
 import { Button } from '@/components/ui/button'
 import { FACTORS, GRADES, THRESHOLDS } from '@/lib/grading'
 import { cn } from '@/lib/utils'
-import { useAuth, useUi } from '@/store'
+import { useUi } from '@/store'
+import { homeFor, useCurrentUser } from '@/auth'
 import { NotFound } from '@/components/layout/NotFound'
 import { DOCS, SECTIONS, docIndex, type Block, type DocPage } from './content'
 
@@ -17,7 +18,7 @@ export default function DocsPage() {
   const page = DOCS.find((d) => d.slug === slug)
   const [navOpen, setNavOpen] = useState(false)
   const { theme, toggleTheme } = useUi()
-  const user = useAuth((s) => s.user)
+  const user = useCurrentUser()
 
   if (!page) return <NotFound />
   const i = docIndex(slug)
@@ -29,7 +30,7 @@ export default function DocsPage() {
     <div className="min-h-dvh bg-bg">
       {user && (
         <div className="bg-primary px-4 py-1.5 text-center text-[11px] text-primary-fg">
-          Welcome, {user.firstName} {user.lastName} · {user.email}
+          Welcome, {user.displayName} · {user.email}
         </div>
       )}
       <header className="sticky top-0 z-30 border-b border-border bg-bg/90 backdrop-blur">
@@ -45,7 +46,7 @@ export default function DocsPage() {
           <Logo tone="dark" sub />
           <div className="ml-auto flex items-center gap-2">
             <Button asChild variant="outline" size="sm" className="hidden sm:inline-flex">
-              <Link to={user ? '/results' : '/'}>{user ? 'Back to Dashboard' : 'Home'}</Link>
+              <Link to={user ? homeFor(user.role) : '/'}>{user ? 'Back to Dashboard' : 'Home'}</Link>
             </Button>
             <button type="button" onClick={toggleTheme} className="flex size-9 items-center justify-center rounded-md border border-border bg-surface" aria-label="Toggle theme">
               {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}

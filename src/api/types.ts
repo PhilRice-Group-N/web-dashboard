@@ -87,14 +87,6 @@ export interface Suggestion {
   createdAt: string
 }
 
-export interface User {
-  id: string
-  firstName: string
-  lastName: string
-  email: string
-  role: 'user' | 'superadmin'
-}
-
 export interface ResultsQuery {
   tab: 'all' | 'attention' | 'corrected'
   search: string

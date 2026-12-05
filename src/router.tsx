@@ -4,7 +4,8 @@ import { AppShell } from '@/components/layout/AppShell'
 import { NotFound } from '@/components/layout/NotFound'
 import { useAnalytics } from '@/features/analytics/store'
 import { queryClient } from '@/lib/queryClient'
-import { isAuthed, useUi } from '@/store'
+import { useUi } from '@/store'
+import { canAccess, ensureSession, homeFor, type GuardedPage } from '@/auth'
 
 /*
  * Loaders prefetch each page's data into the query cache *before* the route renders.
@@ -34,6 +35,14 @@ const login = createRoute({
   component: lazyRouteComponent(() => import('@/features/auth/LoginPage')),
 })
 const register = createRoute({ getParentRoute: () => rootRoute, path: '/register', component: lazyRouteComponent(() => import('@/features/auth/RegisterPage')) })
+/** Google sign-in and email-confirmation links land here. */
+const authCallback = createRoute({ getParentRoute: () => rootRoute, path: '/auth/callback', component: lazyRouteComponent(() => import('@/features/auth/AuthCallbackPage')) })
+/** Signed in but not allowed in: awaiting approval, deactivated, or server unavailable. */
+const accountStatus = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/account',
+  component: lazyRouteComponent(() => import('@/features/auth/AccountStatusPage')),
+})
 const docsIndex = createRoute({ getParentRoute: () => rootRoute, path: '/docs', component: lazyRouteComponent(() => import('@/features/docs/DocsPage')) })
 const docsPage = createRoute({ getParentRoute: () => rootRoute, path: '/docs/$slug', component: lazyRouteComponent(() => import('@/features/docs/DocsPage')) })
 
@@ -41,16 +50,28 @@ const docsPage = createRoute({ getParentRoute: () => rootRoute, path: '/docs/$sl
 const app = createRoute({
   getParentRoute: () => rootRoute,
   id: 'app',
-  beforeLoad: ({ location }) => {
-    if (!isAuthed()) throw redirect({ to: '/login', search: { redirect: location.href } })
+  beforeLoad: async ({ location }) => {
+    const s = await ensureSession()
+    if (s.status === 'signed_out' || s.status === 'loading') throw redirect({ to: '/login', search: { redirect: location.href } })
+    if (s.status !== 'active') throw redirect({ to: '/account' })
+    return { user: s.user }
   },
-  loader: () => q.ensureQueryData(devicesQuery),
+  // Sidebar fleet status. Evaluators are blinded from devices, so don't fetch for them.
+  loader: ({ context }) => (canAccess(context.user.role, '/devices') ? q.ensureQueryData(devicesQuery) : undefined),
   component: AppShell,
 })
+
+/** Per-page role check: sends the user to their own home page if their role can't open this one. */
+const allow =
+  (page: GuardedPage) =>
+  ({ context }: { context: { user: { role: Parameters<typeof canAccess>[0] } } }) => {
+    if (!canAccess(context.user.role, page)) throw redirect({ to: homeFor(context.user.role) })
+  }
 
 export const resultsRoute = createRoute({
   getParentRoute: () => app,
   path: '/results',
+  beforeLoad: allow('/results'),
   validateSearch: (s: Record<string, unknown>): { tab?: 'all' | 'attention' | 'corrected' } => (s.tab === 'attention' || s.tab === 'corrected' ? { tab: s.tab } : {}),
   loaderDeps: ({ search }) => ({ tab: search.tab ?? 'all' }),
   loader: ({ deps }) => {
@@ -66,6 +87,7 @@ export const resultsRoute = createRoute({
 export const scanRoute = createRoute({
   getParentRoute: () => app,
   path: '/scans/$scanId',
+  beforeLoad: allow('/scans'),
   // Don't fail the navigation on a bad id — the page renders its own error state.
   loader: ({ params }) => q.ensureQueryData({ queryKey: ['scan', params.scanId], queryFn: () => getScan(params.scanId) }).catch(() => undefined),
   component: lazyRouteComponent(() => import('@/features/scans/ScanDetailPage')),
@@ -73,6 +95,7 @@ export const scanRoute = createRoute({
 export const devicesRoute = createRoute({
   getParentRoute: () => app,
   path: '/devices',
+  beforeLoad: allow('/devices'),
   validateSearch: (s: Record<string, unknown>): { device?: string } => (typeof s.device === 'string' ? { device: s.device } : {}),
   loader: () => q.ensureQueryData({ queryKey: ['scans', 'devices-page'], queryFn: () => listScans({ tab: 'all', search: '', deviceId: 'all', region: 'all' }) }),
   component: lazyRouteComponent(() => import('@/features/devices/DevicesPage')),
@@ -80,6 +103,7 @@ export const devicesRoute = createRoute({
 const analytics = createRoute({
   getParentRoute: () => app,
   path: '/analytics',
+  beforeLoad: allow('/analytics'),
   loader: () => {
     const f = { ...useAnalytics.getState().filters, region: useUi.getState().region }
     return q.ensureQueryData({ queryKey: ['analytics', f], queryFn: () => getAnalytics(f) })
@@ -87,10 +111,18 @@ const analytics = createRoute({
   component: lazyRouteComponent(() => import('@/features/analytics/AnalyticsPage')),
 })
 const profile = createRoute({ getParentRoute: () => app, path: '/profile', component: lazyRouteComponent(() => import('@/features/profile/ProfilePage')) })
-const testGrading = createRoute({ getParentRoute: () => app, path: '/test-grading', component: lazyRouteComponent(() => import('@/features/test-grading/TestGradingPage')) })
+const testGrading = createRoute({
+  getParentRoute: () => app,
+  path: '/test-grading',
+  beforeLoad: allow('/test-grading'),
+  component: lazyRouteComponent(() => import('@/features/test-grading/TestGradingPage')),
+})
+/** Evaluator home. Blinded evaluation tasks arrive with api-server #22. */
+const tasks = createRoute({ getParentRoute: () => app, path: '/tasks', beforeLoad: allow('/tasks'), component: lazyRouteComponent(() => import('@/features/tasks/TasksPage')) })
 const suggestionsRoute = createRoute({
   getParentRoute: () => app,
   path: '/suggestions',
+  beforeLoad: allow('/suggestions'),
   loader: () => q.ensureQueryData({ queryKey: ['suggestions'], queryFn: listSuggestions }),
   component: lazyRouteComponent(() => import('@/features/suggestions/SuggestionsPage')),
 })
@@ -100,9 +132,11 @@ const routeTree = rootRoute.addChildren([
   about,
   login,
   register,
+  authCallback,
+  accountStatus,
   docsIndex,
   docsPage,
-  app.addChildren([resultsRoute, scanRoute, devicesRoute, analytics, testGrading, suggestionsRoute, profile]),
+  app.addChildren([resultsRoute, scanRoute, devicesRoute, analytics, testGrading, suggestionsRoute, tasks, profile]),
 ])
 
 export const router = createRouter({

@@ -7,7 +7,14 @@ import { deviceEvents, devices, scans, suggestions } from '@/mocks/seed'
 import { FACTORS, GRADES, gradeSample, type Factor, type Grade } from '@/lib/grading'
 import { sleep } from '@/lib/utils'
 import { API_BASE, ApiError } from './http'
-import type { AnalyticsFilters, Correction, GrainLabel, HealthResponse, ResultsQuery, Scan, Suggestion, TestGradingInput, User } from './types'
+import { useSession } from '@/auth/session'
+
+/** Name used to attribute mock writes (suggestions, test sessions) to the signed-in user. */
+const currentName = () => {
+  const s = useSession.getState().state
+  return s.status === 'active' ? s.user.displayName : null
+}
+import type { AnalyticsFilters, Correction, GrainLabel, HealthResponse, ResultsQuery, Scan, Suggestion, TestGradingInput } from './types'
 
 export { ApiError, USE_MOCKS } from './http'
 
@@ -109,7 +116,7 @@ export async function saveCorrections(scanId: string, changes: { grain: number; 
       gradeBefore: before,
       gradeAfter: result.grade,
       at: new Date().toISOString(),
-      by: currentUser?.firstName ? `${currentUser.firstName} ${currentUser.lastName}` : 'Unknown',
+      by: currentName() ?? 'Unknown',
     }
     det.label = c.to
     det.confidence = 1
@@ -285,7 +292,7 @@ export async function createSuggestion(input: { title: string; details: string }
   const s: Suggestion = {
     id: crypto.randomUUID(),
     ...input,
-    author: currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : 'Anonymous',
+    author: currentName() ?? 'Anonymous',
     createdAt: new Date().toISOString(),
   }
   suggestions.unshift(s)
@@ -312,29 +319,4 @@ export async function submitTestGrading(input: TestGradingInput): Promise<Scan> 
   }
   scans.unshift(s)
   return s
-}
-
-// ---------- Auth (local demo session) ----------
-
-let currentUser: User | null = null
-export const setApiUser = (u: User | null) => {
-  currentUser = u
-}
-
-export async function login(email: string, password: string): Promise<User> {
-  await latency()
-  if (password.length < 8) throw new ApiError('Invalid email or password.')
-  const name = email.split('@')[0] ?? 'user'
-  return {
-    id: crypto.randomUUID(),
-    firstName: name === 'user' ? 'Juan' : name.charAt(0).toUpperCase() + name.slice(1),
-    lastName: name === 'user' ? 'Dela Cruz' : '',
-    email,
-    role: 'superadmin',
-  }
-}
-
-export async function register(input: { email: string; firstName: string; lastName: string; password: string }): Promise<User> {
-  await latency()
-  return { id: crypto.randomUUID(), firstName: input.firstName, lastName: input.lastName, email: input.email, role: 'user' }
 }

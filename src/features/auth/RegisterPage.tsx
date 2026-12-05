@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { Check, Mail } from 'lucide-react'
+import { Check, Mail, MailCheck } from 'lucide-react'
 import { z } from 'zod'
-import { register as registerUser } from '@/api'
-import { useAuth } from '@/store'
+import { AUTH_MODE, AuthProviderError, getProvider, resolveSession, startAuth } from '@/auth'
+import type { createMockProvider } from '@/auth/mockProvider'
 import { ForestCanopy } from '@/components/illustrations'
 import { Button } from '@/components/ui/button'
 import { FieldError, Input, Label } from '@/components/ui/primitives'
@@ -25,7 +25,6 @@ export function passwordStrength(pw: string) {
 
 export default function RegisterPage() {
   const navigate = useNavigate()
-  const setUser = useAuth((s) => s.setUser)
   const [step, setStepRaw] = useState<Step>(1)
   const [back, setBack] = useState(false)
   // Animate wizard steps with the same view transition as page navigations (card morphs to its new height).
@@ -46,6 +45,8 @@ export default function RegisterPage() {
   const [pw, setPw] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  /** Sign-up accepted; the user must confirm their email before a session exists. */
+  const [sent, setSent] = useState(false)
   const strength = passwordStrength(pw)
 
   const next1 = () => {
@@ -64,9 +65,75 @@ export default function RegisterPage() {
   const submit = async () => {
     if (strength.score < 2) return setErrors({ pw: 'Use at least 8 characters with a mix of letters, numbers and symbols.' })
     setBusy(true)
-    const user = await registerUser({ email, firstName: first, lastName: last, password: pw })
-    setUser(user)
-    navigate({ to: '/results' })
+    setErrors({})
+    try {
+      await startAuth()
+      const { needsEmailConfirmation } = await getProvider().signUp({ email, password: pw, displayName: `${first.trim()} ${last.trim()}` })
+      if (needsEmailConfirmation) {
+        setSent(true)
+      } else {
+        // New accounts have no role until an admin approves them, so this lands on "Awaiting approval".
+        await resolveSession()
+        navigate({ to: '/account' })
+      }
+    } catch (e) {
+      setErrors({ form: e instanceof AuthProviderError ? e.message : 'Could not create your account. Please try again.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const google = async () => {
+    try {
+      await startAuth()
+      await getProvider().signInWithGoogle(`${location.origin}/auth/callback`)
+    } catch (e) {
+      setErrors({ email: e instanceof AuthProviderError ? e.message : 'Google sign-up failed. Please try again.' })
+    }
+  }
+
+  /** Development only: stands in for clicking the confirmation link in the email. */
+  const simulateConfirm = async () => {
+    ;(getProvider() as ReturnType<typeof createMockProvider>).confirmEmail(email)
+    await resolveSession()
+    navigate({ to: '/account' })
+  }
+
+  if (sent) {
+    return (
+      <AuthLayout
+        aside={
+          <>
+            <AuthBrand />
+            <div className="lg:mt-10">
+              <h1 className="font-serif text-3xl">Almost there</h1>
+              <p className="mt-3 max-w-md text-sm text-forest-fg/75">After you confirm your email, an administrator approves your account and assigns your role.</p>
+            </div>
+          </>
+        }
+      >
+        <div role="status">
+          <span className="flex size-10 items-center justify-center rounded-full bg-muted text-fg-muted">
+            <MailCheck className="size-5" />
+          </span>
+          <h2 className="mt-4 font-serif text-2xl">Check your email</h2>
+          <p className="mt-2 text-sm leading-relaxed text-fg-muted">
+            We sent a confirmation link to <span className="font-medium text-fg">{email}</span>. Open it to finish creating your account.
+          </p>
+          {AUTH_MODE === 'mock' && (
+            <Button variant="outline" className="mt-5 w-full" onClick={simulateConfirm}>
+              Simulate confirming the email (demo)
+            </Button>
+          )}
+          <p className="mt-5 text-center text-xs">
+            Already confirmed?{' '}
+            <Link to="/login" className="font-medium underline">
+              Log in
+            </Link>
+          </p>
+        </div>
+      </AuthLayout>
+    )
   }
 
   return (
@@ -80,10 +147,10 @@ export default function RegisterPage() {
       <div key={step} className={fallbackAnim}>
         {step === 1 && (
           <>
-            <h2 className="font-serif text-2xl leading-tight">Create an account to register your devices</h2>
-            <p className="mt-2 text-xs text-fg-muted">Start with your work email. You’ll add your profile and a password next.</p>
+            <h2 className="font-serif text-2xl leading-tight">Create your GrainVision account</h2>
+            <p className="mt-2 text-xs text-fg-muted">Start with your work email. You’ll add your name and a password next. An administrator approves new accounts.</p>
             <div className="mt-5">
-              <GoogleButton label="Sign up with Google" onClick={() => setStep(2)} />
+              <GoogleButton label="Sign up with Google" onClick={google} />
             </div>
             <OrDivider />
             <form
@@ -122,7 +189,7 @@ export default function RegisterPage() {
           >
             <div className="eyebrow">Profile details</div>
             <h2 className="mt-2 font-serif text-2xl">Tell us about yourself</h2>
-            <p className="mt-2 text-xs text-fg-muted">Your name appears on corrections and suggestions you make.</p>
+            <p className="mt-2 text-xs text-fg-muted">Your administrator sees this name when approving your account.</p>
             <div className="mt-5 space-y-3">
               <div>
                 <Label htmlFor="first">First Name</Label>
@@ -171,6 +238,7 @@ export default function RegisterPage() {
               {pw ? strength.label : ' '}
             </p>
             <FieldError>{errors.pw}</FieldError>
+            {errors.form && <p className="mt-2 rounded-md bg-danger/10 px-3 py-2 text-xs text-danger">{errors.form}</p>}
             <Button type="submit" caps className="mt-4 w-full" disabled={busy}>
               {busy ? 'Creating account…' : 'Create account'}
             </Button>
@@ -225,7 +293,9 @@ function Aside({ step, name, email }: { step: Step; name: string; email: string 
           {chips}
           <div>
             <h1 className="font-serif text-3xl">Create your account</h1>
-            <p className="mt-3 max-w-md text-sm text-forest-fg/75">Register once, then pair your Raspberry Pi analyzers to start grading samples.</p>
+            <p className="mt-3 max-w-md text-sm text-forest-fg/75">
+              Sign up once. After an administrator approves you and assigns your role, you can review chalkiness results from your devices.
+            </p>
           </div>
           <div className="hidden overflow-hidden rounded-xl lg:block">
             <ForestCanopy className="aspect-[16/10] w-full" />
@@ -236,7 +306,7 @@ function Aside({ step, name, email }: { step: Step; name: string; email: string 
         <>
           <div>
             <h1 className="font-serif text-3xl">Tell us about yourself</h1>
-            <p className="mt-3 max-w-md text-sm text-forest-fg/75">We use your name to attribute grading corrections and suggestions.</p>
+            <p className="mt-3 max-w-md text-sm text-forest-fg/75">Your name helps your administrator recognise you when approving your account.</p>
           </div>
           {chips}
           <div className="relative hidden flex-1 lg:block" aria-hidden>
