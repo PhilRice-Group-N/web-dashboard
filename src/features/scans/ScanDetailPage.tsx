@@ -250,7 +250,8 @@ function ImageLegend({ mode }: { mode: ImageMode }) {
 }
 
 function ChalkinessCard({ scan }: { scan: Scan }) {
-  const c = scan.chalk!
+  const c = scan.chalk
+  if (!c) return null
   return (
     <Card className="p-4 sm:p-5">
       <div className="eyebrow mb-1">Chalkiness · threshold {CHALKY_THRESHOLD.toFixed(2)}</div>
@@ -286,7 +287,7 @@ function ChalkinessCard({ scan }: { scan: Scan }) {
 function ThresholdSweep({ scan, threshold, onChange }: { scan: Scan; threshold: number; onChange: (t: number) => void }) {
   const data = useMemo(() => sweep(scan.kernels), [scan.kernels])
   const at = useMemo(() => chalkiness(scan.kernels, threshold), [scan.kernels, threshold])
-  const reported = scan.chalk!.count_chalky_pct
+  const reported = scan.chalk?.count_chalky_pct ?? 0
   return (
     <Card>
       <CardHeader

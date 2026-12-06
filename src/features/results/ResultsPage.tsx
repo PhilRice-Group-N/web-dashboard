@@ -200,7 +200,7 @@ export default function ResultsPage() {
                         <td className="px-4 py-3 text-sm">{s.chalk ? <ChalkPct pct={s.chalk.count_chalky_pct} /> : <PendingGrade status={s.status} />}</td>
                         <td className="px-4 py-3 tabular-nums">{s.chalk ? s.chalk.mean_r_chalk.toFixed(3) : '—'}</td>
                         <td className="px-4 py-3" title={s.limitingFactor ? `Limited by ${FACTOR_LABEL[s.limitingFactor].toLowerCase()}` : undefined}>
-                          {s.grade ? <GradeBadge grade={s.grade} short /> : <span className="text-fg-muted">—</span>}
+                          {s.grade ? <GradeBadge grade={s.grade} est short /> : <span className="text-fg-muted">—</span>}
                         </td>
                         <td className="px-4 py-3">
                           <Badge tone="outline">{s.model.config}</Badge>
