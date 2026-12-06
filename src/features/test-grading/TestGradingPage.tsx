@@ -1,19 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Check, ImageUp, Info, Loader2, Lock, Plus, Trash2 } from 'lucide-react'
+import { ArrowRight, Check, ImageUp, Info, Loader2, Plus, Trash2 } from 'lucide-react'
 import { listDevices, submitTestGrading } from '@/api'
 import { PageBody, Topbar } from '@/components/layout/AppShell'
 import { Button } from '@/components/ui/button'
 import { Badge, Card, CardHeader, EmptyState, ErrorState, Input, Progress, Select } from '@/components/ui/primitives'
 import { FACTORS, FACTOR_LABEL, GRADE_LABEL, THRESHOLDS } from '@/lib/grading'
 import { cn } from '@/lib/utils'
-import { useAuth } from '@/store'
 
 type Pair = { white: File | null; ir: File | null }
 
 export default function TestGradingPage() {
-  const user = useAuth((s) => s.user)
   const qc = useQueryClient()
   const { data: devices } = useQuery({ queryKey: ['devices'], queryFn: listDevices })
   const [deviceId, setDeviceId] = useState('')
@@ -30,21 +28,6 @@ export default function TestGradingPage() {
     mutationFn: () => submitTestGrading({ deviceId, operator, sessionName, variety, pairs }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['scans'] }),
   })
-
-  if (user?.role !== 'superadmin') {
-    return (
-      <>
-        <Topbar title="Test Grading" />
-        <PageBody>
-          <EmptyState
-            icon={<Lock className="size-5" />}
-            title="Superadmin access required"
-            body="Test grading lets administrators upload image pairs to validate the grading model."
-          />
-        </PageBody>
-      </>
-    )
-  }
 
   const complete = pairs.filter((p) => p.white && p.ir).length
   const sessionDone = !!deviceId && !!sessionName.trim()

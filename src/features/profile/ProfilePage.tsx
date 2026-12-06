@@ -1,67 +1,45 @@
-import { useState } from 'react'
 import { PageBody, Topbar } from '@/components/layout/AppShell'
-import { Button } from '@/components/ui/button'
-import { Badge, Card, CardHeader, FieldError, Input, Label } from '@/components/ui/primitives'
+import { Badge, Card, CardHeader, Input, Label } from '@/components/ui/primitives'
+import { ROLE_LABEL, useCurrentUser } from '@/auth'
 import { initials } from '@/lib/utils'
-import { useAuth } from '@/store'
 
+/**
+ * Read-only profile. Name and role come from the api-server (`GET /v1/auth/me`); only an admin can change them.
+ * The email comes from the sign-in provider.
+ */
 export default function ProfilePage() {
-  const user = useAuth((s) => s.user)!
-  const setUser = useAuth((s) => s.setUser)
-  const [first, setFirst] = useState(user.firstName)
-  const [last, setLast] = useState(user.lastName)
-  const [saved, setSaved] = useState(false)
-  const full = `${user.firstName} ${user.lastName}`.trim()
-  const dirty = first.trim() !== user.firstName || last.trim() !== user.lastName
-  const invalid = !first.trim()
+  const user = useCurrentUser()!
 
   return (
     <>
       <Topbar title="Profile" subtitle="Your account details." />
       <PageBody className="max-w-3xl">
         <Card className="flex flex-wrap items-center gap-4 p-5">
-          <span className="flex size-14 items-center justify-center rounded-full bg-forest font-serif text-lg text-forest-fg">{initials(full)}</span>
+          <span className="flex size-14 items-center justify-center rounded-full bg-forest font-serif text-lg text-forest-fg">{initials(user.displayName)}</span>
           <div className="min-w-0 flex-1">
-            <div className="font-serif text-2xl">{full}</div>
+            <div className="font-serif text-2xl">{user.displayName}</div>
             <div className="truncate text-xs text-fg-muted">{user.email}</div>
           </div>
-          <Badge tone={user.role === 'superadmin' ? 'gold' : 'green'} className="capitalize">
-            {user.role}
-          </Badge>
+          <Badge tone={user.role === 'admin' ? 'gold' : 'green'}>{ROLE_LABEL[user.role]}</Badge>
         </Card>
 
         <Card>
-          <CardHeader title="Personal details" subtitle="Your name appears on grain corrections and suggestions." />
-          <form
-            className="grid gap-4 px-4 pb-5 sm:grid-cols-2 sm:px-5"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (invalid) return
-              setUser({ ...user, firstName: first.trim(), lastName: last.trim() })
-              setSaved(true)
-            }}
-          >
+          <CardHeader title="Account details" subtitle="Managed by your GrainVision administrator." />
+          <div className="grid gap-4 px-4 pb-5 sm:grid-cols-2 sm:px-5">
             <div>
-              <Label htmlFor="first">First name</Label>
-              <Input id="first" autoComplete="given-name" value={first} onChange={(e) => (setFirst(e.target.value), setSaved(false))} />
-              <FieldError>{invalid ? 'Required' : undefined}</FieldError>
+              <Label htmlFor="name">Display name</Label>
+              <Input id="name" value={user.displayName} disabled />
             </div>
             <div>
-              <Label htmlFor="last">Last name</Label>
-              <Input id="last" autoComplete="family-name" value={last} onChange={(e) => (setLast(e.target.value), setSaved(false))} />
+              <Label htmlFor="role">Role</Label>
+              <Input id="role" value={ROLE_LABEL[user.role]} disabled />
             </div>
             <div className="sm:col-span-2">
-              <Label htmlFor="email">Email</Label>
+              <Label htmlFor="email">Sign-in email</Label>
               <Input id="email" value={user.email} disabled />
-              <p className="mt-1 text-[11px] text-fg-muted">Contact an administrator to change your sign-in email.</p>
             </div>
-            <div className="flex items-center gap-3 sm:col-span-2">
-              <Button type="submit" size="sm" disabled={!dirty || invalid}>
-                Save changes
-              </Button>
-              {saved && <span className="text-xs text-primary">Saved.</span>}
-            </div>
-          </form>
+            <p className="text-[11px] text-fg-muted sm:col-span-2">To change your name or role, contact an administrator.</p>
+          </div>
         </Card>
       </PageBody>
     </>

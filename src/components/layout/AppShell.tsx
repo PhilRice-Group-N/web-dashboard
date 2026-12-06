@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { Link, Outlet, useRouterState } from '@tanstack/react-router'
+import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Dialog } from 'radix-ui'
 import { Bell, ChevronRight, Menu, Moon, Search, Sun } from 'lucide-react'
 import { REGIONS } from '@/mocks/seed'
@@ -7,7 +7,8 @@ import { useUi } from '@/store'
 import { cn } from '@/lib/utils'
 import { useIsCompact } from '@/lib/useMediaQuery'
 import { SidebarContent } from './Sidebar'
-import { NAV } from './nav'
+import { navFor } from './nav'
+import { canAccess, useCurrentUser, useSession } from '@/auth'
 import { CommandSearch } from './CommandSearch'
 import { BackendStatus } from './BackendStatus'
 
@@ -20,18 +21,21 @@ export function AppShell() {
   const [navOpen, setNavOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const path = useRouterState({ select: (s) => s.location.pathname })
+  const user = useCurrentUser()
+  const canSearch = !!user && canAccess(user.role, '/results')
+  useSessionWatcher()
 
   useEffect(() => setNavOpen(false), [path])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if (canSearch && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setSearchOpen((o) => !o)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [canSearch])
 
   return (
     <ShellCtx.Provider value={{ openNav: () => setNavOpen(true), openSearch: () => setSearchOpen(true) }}>
@@ -64,21 +68,34 @@ export function AppShell() {
         </div>
       </div>
       {compact && <MobileTabBar />}
-      <CommandSearch open={searchOpen} onOpenChange={setSearchOpen} />
+      {canSearch && <CommandSearch open={searchOpen} onOpenChange={setSearchOpen} />}
     </ShellCtx.Provider>
   )
 }
 
+/** Leaves the dashboard if the session stops being active (signed out in another tab, token expired, account deactivated). */
+function useSessionWatcher() {
+  const state = useSession((s) => s.state)
+  const navigate = useNavigate()
+  const href = useRouterState({ select: (s) => s.location.href })
+  useEffect(() => {
+    if (state.status === 'signed_out') navigate({ to: '/login', search: state.notice === 'expired' ? { redirect: href } : {} })
+    else if (state.status === 'pending' || state.status === 'inactive' || state.status === 'unavailable') navigate({ to: '/account' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only react to session changes
+  }, [state, navigate])
+}
+
 function MobileTabBar() {
   const { openNav } = useContext(ShellCtx)
+  const tabs = navFor(useCurrentUser()?.role).filter((n) => n.mobileTab)
   return (
     <nav
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
       style={{ viewTransitionName: 'app-tabbar' }}
       aria-label="Primary"
     >
-      <div className="grid grid-cols-5">
-        {NAV.filter((n) => n.mobileTab).map((n) => (
+      <div className="grid" style={{ gridTemplateColumns: `repeat(${tabs.length + 1}, minmax(0, 1fr))` }}>
+        {tabs.map((n) => (
           <Link
             key={n.to}
             to={n.to}
@@ -102,6 +119,8 @@ export function Topbar({ title, subtitle, breadcrumb, actions }: { title: string
   const { openNav, openSearch } = useContext(ShellCtx)
   const compact = useIsCompact()
   const { region, setRegion, theme, toggleTheme } = useUi()
+  const user = useCurrentUser()
+  const canSearch = !!user && canAccess(user.role, '/results')
 
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-bg/90 pt-[env(safe-area-inset-top)] backdrop-blur">
@@ -142,26 +161,30 @@ export function Topbar({ title, subtitle, breadcrumb, actions }: { title: string
         </div>
         <div className="flex items-center gap-2">
           <BackendStatus />
-          <button
-            type="button"
-            onClick={openSearch}
-            className="flex h-9 items-center gap-2 rounded-lg border border-border bg-surface px-2.5 text-xs text-fg-muted hover:text-fg md:w-56"
-            aria-label="Search scans and devices"
-          >
-            <Search className="size-4" />
-            <span className="hidden flex-1 text-left md:inline">Search scans, devices…</span>
-          </button>
-          <select
-            value={region}
-            onChange={(e) => setRegion(e.target.value)}
-            aria-label="Region"
-            className="hidden h-9 max-w-40 rounded-lg border border-border bg-surface px-2.5 text-xs md:block"
-          >
-            <option value="all">All regions</option>
-            {REGIONS.map((r) => (
-              <option key={r}>{r}</option>
-            ))}
-          </select>
+          {canSearch && (
+            <button
+              type="button"
+              onClick={openSearch}
+              className="flex h-9 items-center gap-2 rounded-lg border border-border bg-surface px-2.5 text-xs text-fg-muted hover:text-fg md:w-56"
+              aria-label="Search scans and devices"
+            >
+              <Search className="size-4" />
+              <span className="hidden flex-1 text-left md:inline">Search scans, devices…</span>
+            </button>
+          )}
+          {canSearch && (
+            <select
+              value={region}
+              onChange={(e) => setRegion(e.target.value)}
+              aria-label="Region"
+              className="hidden h-9 max-w-40 rounded-lg border border-border bg-surface px-2.5 text-xs md:block"
+            >
+              <option value="all">All regions</option>
+              {REGIONS.map((r) => (
+                <option key={r}>{r}</option>
+              ))}
+            </select>
+          )}
           <button
             type="button"
             className="relative hidden size-9 items-center justify-center rounded-lg border border-border bg-surface text-fg-muted hover:text-fg sm:flex"

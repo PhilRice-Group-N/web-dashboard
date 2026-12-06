@@ -3,11 +3,11 @@ import { useQuery } from '@tanstack/react-query'
 import { DropdownMenu } from 'radix-ui'
 import { BookOpen, ChevronRight, ChevronsUpDown, LogOut, PanelLeftClose, PanelLeftOpen, Settings, User as UserIcon, X } from 'lucide-react'
 import { listDevices } from '@/api'
-import { useAuth } from '@/store'
+import { canAccess, homeFor, ROLE_LABEL, signOut, useCurrentUser } from '@/auth'
 import { BRAND } from '@/lib/brand'
 import { cn, initials } from '@/lib/utils'
 import { LogoMark } from './Logo'
-import { NAV } from './nav'
+import { navFor } from './nav'
 
 /** Text that fades/clips away as the sidebar narrows, instead of jumping. */
 function Fade({ hidden, children, className }: { hidden: boolean; children: React.ReactNode; className?: string }) {
@@ -30,8 +30,9 @@ function Fade({ hidden, children, className }: { hidden: boolean; children: Reac
  * `variant="drawer"` is the phone/tablet slide-in menu (toggle button closes it).
  */
 export function SidebarContent({ variant, collapsed = false, onToggle }: { variant: 'rail' | 'drawer'; collapsed?: boolean; onToggle: () => void }) {
-  const user = useAuth((s) => s.user)
-  const { data: devices } = useQuery({ queryKey: ['devices'], queryFn: listDevices })
+  const user = useCurrentUser()
+  const seesDevices = !!user && canAccess(user.role, '/devices')
+  const { data: devices } = useQuery({ queryKey: ['devices'], queryFn: listDevices, enabled: seesDevices })
   const online = devices?.filter((d) => d.status === 'active').length ?? 0
   const c = variant === 'rail' && collapsed
 
@@ -51,7 +52,7 @@ export function SidebarContent({ variant, collapsed = false, onToggle }: { varia
     >
       {/* Header: logo + toggle button live inside the sidebar */}
       <div className={cn('flex items-center gap-2 pt-5 pb-6 transition-[padding] duration-300', c ? 'flex-col px-3' : 'px-4')}>
-        <Link to="/results" className="flex min-w-0 flex-1 items-center gap-2.5" aria-label={`${BRAND.name} home`}>
+        <Link to={user ? homeFor(user.role) : '/results'} className="flex min-w-0 flex-1 items-center gap-2.5" aria-label={`${BRAND.name} home`}>
           <LogoMark />
           {!c && (
             <Fade hidden={c} className="leading-tight">
@@ -73,7 +74,7 @@ export function SidebarContent({ variant, collapsed = false, onToggle }: { varia
 
       <div className={cn('h-4 px-4 pb-2 text-[10px] font-semibold tracking-[0.12em] text-forest-fg/60 uppercase transition-opacity duration-200', c && 'opacity-0')}>Platform</div>
       <nav className="flex flex-col gap-1 px-3">
-        {NAV.filter((n) => !n.superadmin || user?.role === 'superadmin').map((n) => (
+        {navFor(user?.role).map((n) => (
           <Link
             key={n.to}
             to={n.to}
@@ -89,20 +90,22 @@ export function SidebarContent({ variant, collapsed = false, onToggle }: { varia
       </nav>
 
       <div className="mt-auto space-y-3 p-3">
-        <div
-          className={cn('flex items-center justify-between px-1 text-[11px] text-forest-fg/70', c && 'justify-center')}
-          title={c ? `${online} / ${devices?.length ?? '–'} devices online` : undefined}
-        >
-          <span className="flex items-center gap-2">
-            <span className={cn('size-1.5 shrink-0 rounded-full', online ? 'bg-[#8fc46a]' : 'bg-danger')} />
-            {!c && <Fade hidden={c}>Fleet status</Fade>}
-          </span>
-          {!c && (
-            <Fade hidden={c} className="font-semibold text-forest-fg">
-              {online} / {devices?.length ?? '–'} online
-            </Fade>
-          )}
-        </div>
+        {seesDevices && (
+          <div
+            className={cn('flex items-center justify-between px-1 text-[11px] text-forest-fg/70', c && 'justify-center')}
+            title={c ? `${online} / ${devices?.length ?? '–'} devices online` : undefined}
+          >
+            <span className="flex items-center gap-2">
+              <span className={cn('size-1.5 shrink-0 rounded-full', online ? 'bg-[#8fc46a]' : 'bg-danger')} />
+              {!c && <Fade hidden={c}>Fleet status</Fade>}
+            </span>
+            {!c && (
+              <Fade hidden={c} className="font-semibold text-forest-fg">
+                {online} / {devices?.length ?? '–'} online
+              </Fade>
+            )}
+          </div>
+        )}
         <UserMenu compact={c} />
       </div>
     </div>
@@ -117,11 +120,10 @@ const SETTINGS_ITEMS = [
 ] as const
 
 function UserMenu({ compact }: { compact: boolean }) {
-  const user = useAuth((s) => s.user)
-  const setUser = useAuth((s) => s.setUser)
+  const user = useCurrentUser()
   const navigate = useNavigate()
   if (!user) return null
-  const full = `${user.firstName} ${user.lastName}`.trim()
+  const full = user.displayName
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger
@@ -149,7 +151,7 @@ function UserMenu({ compact }: { compact: boolean }) {
           sideOffset={8}
           className="anim-pop z-[60] w-56 rounded-lg border border-border bg-surface p-1 text-sm text-fg shadow-xl"
         >
-          <DropdownMenu.Label className="px-2 py-1.5 text-[11px] text-fg-muted">Signed in as {user.role}</DropdownMenu.Label>
+          <DropdownMenu.Label className="px-2 py-1.5 text-[11px] text-fg-muted">Signed in as {ROLE_LABEL[user.role]}</DropdownMenu.Label>
           {/* Settings groups account-level pages; add new entries to SETTINGS_ITEMS. */}
           <DropdownMenu.Sub>
             <DropdownMenu.SubTrigger className={cn(ITEM, 'data-[state=open]:bg-muted')}>
@@ -168,8 +170,8 @@ function UserMenu({ compact }: { compact: boolean }) {
           </DropdownMenu.Sub>
           <DropdownMenu.Separator className="my-1 h-px bg-border" />
           <DropdownMenu.Item
-            onSelect={() => {
-              setUser(null)
+            onSelect={async () => {
+              await signOut()
               navigate({ to: '/login' })
             }}
             className={cn(ITEM, 'text-danger')}

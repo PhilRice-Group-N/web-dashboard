@@ -22,7 +22,7 @@ Sources:
 | Regions | **All Philippine regions**; a filter only, never an access restriction |
 | Google login | Kept; enabled on hosted Supabase only after the approval flow works |
 
-## Phase 1 — Login and roles (start first; against the identity fixtures)
+## Phase 1 — Login and roles (start first; against the identity fixtures) — **done, branch `feat/auth-roles`**
 
 1. Auth adapter: **Supabase** (when the project URL + publishable key are available) or **mock** that replays the contract fixtures, with a dev switch for active / pending / inactive / expired / server down.
 2. Session states after `GET /v1/auth/me`: signed out → login; `200` → dashboard; `403 account_not_provisioned` → **Awaiting approval**; `403 account_inactive` → **Account deactivated**; `401` → one silent token refresh, then login with "Session expired"; `503` / network → retry screen.

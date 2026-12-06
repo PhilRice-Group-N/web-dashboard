@@ -1,7 +1,5 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { User } from '@/api/types'
-import { setApiUser } from '@/api'
 
 type Theme = 'light' | 'dark'
 
@@ -41,23 +39,3 @@ export const useUi = create<UiState>()(
     { name: 'gv-ui', onRehydrateStorage: () => (s) => s && applyTheme(s.theme) },
   ),
 )
-
-interface AuthState {
-  user: User | null
-  setUser: (u: User | null) => void
-}
-
-export const useAuth = create<AuthState>()(
-  persist(
-    (set) => ({
-      user: null,
-      setUser: (user) => {
-        setApiUser(user)
-        set({ user })
-      },
-    }),
-    { name: 'gv-auth', onRehydrateStorage: () => (s) => s && setApiUser(s.user) },
-  ),
-)
-
-export const isAuthed = () => !!useAuth.getState().user
