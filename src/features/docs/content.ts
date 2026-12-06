@@ -15,7 +15,7 @@ export interface DocPage {
   blocks: Block[]
 }
 
-export const SECTIONS = ['Getting Started', 'Using the Dashboard', 'Grading & Standards', 'Edge Client', 'Technical Reference'] as const
+export const SECTIONS = ['Getting Started', 'Using the Dashboard', 'Chalkiness & Grading', 'Edge Device', 'Technical Reference'] as const
 
 const p = (text: string): Block => ({ t: 'p', text })
 const h2 = (text: string): Block => ({ t: 'h2', id: text.toLowerCase().replace(/[^a-z0-9]+/g, '-'), text })
@@ -25,33 +25,30 @@ export const DOCS: DocPage[] = [
     slug: 'introduction',
     section: 'Getting Started',
     title: 'Introduction',
-    badge: 'PNS/BAFS 290:2025',
+    badge: 'Chalkiness · NCT · PNS/BAFS 290:2025',
     blocks: [
       p(
-        'This documentation covers the rice analytics platform for operators, administrators and developers. It explains how samples are captured on an edge device, how they are graded against the Philippine National Standard, and how to review results in the dashboard.',
+        'GrainVision measures rice chalkiness kernel by kernel. A Raspberry Pi device captures each frame under white light and 850 nm near-infrared, a segmentation model outlines every kernel and its chalky region, and this dashboard shows the results: the chalky share of each sample, the chalky ratio of every kernel, and an estimated PNS grade.',
       ),
       h2('Explore'),
       {
         t: 'cards',
         items: [
-          { title: 'Results', text: 'Browse every graded scan, filter by device or date, and open a scan to review individual grains.', to: 'results', icon: 'results' },
-          { title: 'Devices', text: 'Monitor the Raspberry Pi fleet: status, telemetry, events and recent scans per device.', to: 'devices', icon: 'devices' },
-          { title: 'Analytics', text: 'Track grade distribution, limiting factors and regional performance over time.', to: 'analytics', icon: 'analytics' },
-          { title: 'Grading & standards', text: 'Understand the seven PNS grades and the five factors that decide them.', to: 'quality-grades', icon: 'grading' },
+          { title: 'Results', text: 'Every sample with its chalky %, mean R_chalk and estimated grade. Open one to inspect individual kernels.', to: 'results', icon: 'results' },
+          { title: 'Devices', text: 'Status, last sync and health (CPU, temperature) of every device.', to: 'devices', icon: 'devices' },
+          { title: 'Analytics', text: 'Chalkiness trends, R_chalk distribution, model comparison and estimated grades over time.', to: 'analytics', icon: 'analytics' },
+          { title: 'Measuring chalkiness', text: 'How R_chalk is computed and when a kernel counts as chalky.', to: 'chalkiness', icon: 'grading' },
         ],
       },
       h2('What this guide covers'),
       p(
-        'Getting Started explains roles and the main screens. Using the Dashboard walks through each page. Grading & Standards documents the thresholds used to compute grades. Edge Client covers installing and operating the capture device. Technical Reference describes the API and data model.',
+        'Getting Started explains accounts, roles and the main screens. Using the Dashboard walks through each page. Chalkiness & Grading documents how results are computed. Edge Device describes the capture hardware. Technical Reference points to the API and data model.',
       ),
-      h2('Getting started'),
-      p('Sign in with your organisation account, then open Results to see the latest scans. If you are an administrator, start in Devices to confirm your analyzers are online.'),
-      { t: 'callout', tone: 'tip', title: 'Young shoot', text: 'New to the platform? Read “Dashboard overview” next — it takes about five minutes.' },
       {
         t: 'callout',
         tone: 'warning',
-        title: 'Warning',
-        text: 'Grades produced by the system are decision support. Certified grading for trade still requires an accredited inspector.',
+        title: 'An estimate, not an official grade',
+        text: 'PNS/BAFS 290:2025 and the NCT procedure measure defects by weight. GrainVision measures images, so its percentages are by kernel count and its PNS grade is an estimate for research and screening. Official grading still requires an accredited inspector.',
       },
     ],
   },
@@ -61,17 +58,17 @@ export const DOCS: DocPage[] = [
     title: 'Dashboard overview',
     blocks: [
       p(
-        'The dashboard is organised around a left navigation (a bottom tab bar on phones). Each page shares a top bar with global search (⌘K / Ctrl+K), a region filter and a theme toggle.',
+        'The dashboard is organised around a left navigation (a bottom tab bar on phones). Each page shares a top bar with global search (⌘K / Ctrl+K), a region filter and a theme toggle. What you see depends on your role.',
       ),
       {
         t: 'list',
         items: [
-          'Results — the feed of graded scans.',
-          'Devices — fleet directory and per-device health.',
-          'Analytics — charts and exports.',
-          'Test Grading — upload image pairs and analyse them (admins, researchers and operators).',
+          'Results — the feed of measured samples.',
+          'Devices — fleet directory with status and health per device.',
+          'Analytics — chalkiness and estimated-grade charts, model comparison and exports.',
+          'Test Grading — upload image pairs and analyse them without a device.',
           'Evaluation tasks — blind kernel assessments for evaluators.',
-          'Suggestions — share ideas with the team.',
+          'Suggestions — share ideas with the team (coming later).',
         ],
       },
     ],
@@ -79,13 +76,23 @@ export const DOCS: DocPage[] = [
   {
     slug: 'first-login-and-roles',
     section: 'Getting Started',
-    title: 'First login & roles',
+    title: 'Accounts & roles',
     blocks: [
+      h2('Signing up'),
       p(
-        'There are two roles. Users can view results, devices and analytics, correct grain labels and submit suggestions. Superadmins can also run Test Grading and see cross-region comparisons.',
+        'Anyone can create an account with email and password or with Google. A new account waits for approval: you will see an “Awaiting approval” screen until an administrator approves it and assigns your role. You never choose your own role.',
       ),
-      h2('Registering'),
-      p('Registration takes three steps: your email, your name and a password. You can also continue with Google.'),
+      h2('Roles'),
+      {
+        t: 'list',
+        items: [
+          'Admin — everything below, plus approving accounts and managing users and devices.',
+          'Researcher — results, devices, analytics, exports and test grading.',
+          'Operator — results, devices, analytics and test grading.',
+          'Evaluator — only assigned blind evaluation tasks, without seeing the model’s answers.',
+        ],
+      },
+      p('Regions are a filter for results and devices, not a restriction: every role that can see results sees all regions.'),
     ],
   },
   {
@@ -94,9 +101,14 @@ export const DOCS: DocPage[] = [
     title: 'Results',
     blocks: [
       p(
-        'Results lists every scan with its status, grade, limiting factor, device, operator and capture time. Use the tabs to focus on scans that need attention (failed, pending, Grade 5 or Off-grade) or that were corrected.',
+        'Results lists every sample with its status, chalky %, mean R_chalk, estimated PNS grade, model, device, operator and capture time. Filter by device, chalkiness band (under 5%, 5–10%, 10% or more) and date range, or export the list as CSV.',
       ),
-      p('Click a row to open the preview drawer, then “Open scan” for the full detail view where you can reclassify individual grains.'),
+      p('“Needs attention” shows failed runs, samples that are 10% chalky or more, and runs whose RGB and NIR images were poorly aligned (registration error above 2 px).'),
+      h2('Scan detail'),
+      p(
+        'Click a row for a preview, then “Open scan”. The detail page shows the image in four views (chalky regions, grain outlines, RGB, NIR), a threshold slider from 0.40 to 0.60 with its effect on the chalky %, the borderline kernels closest to the cut-off, kernel lengths, run details and the estimated grade. Tap any kernel to inspect it, and export every kernel as CSV or JSON.',
+      ),
+      p('Results are read-only: the model’s output is never edited. Human judgement is collected separately through blind evaluation tasks.'),
     ],
   },
   {
@@ -105,8 +117,9 @@ export const DOCS: DocPage[] = [
     title: 'Devices',
     blocks: [
       p(
-        'The fleet directory shows device counts, a region map, filters and a card per device. Select a device to see telemetry rings, grade distribution, recent scans and its event timeline.',
+        'The fleet directory shows device counts, a map of the Philippine regions, filters and a card per device with its status, CPU load, temperature and last sync. Select a device to see its health and recent samples.',
       ),
+      p('Devices work offline and sync when they can, so “last sync” can lag behind the time a sample was captured.'),
     ],
   },
   {
@@ -115,124 +128,153 @@ export const DOCS: DocPage[] = [
     title: 'Analytics',
     blocks: [
       p(
-        'Analytics aggregates scans in the selected date range. Use Filter range to change dates, station and grade focus. Add chart lets you build custom charts with a primary and secondary metric, chart type, granularity and aggregation. Save the view as a preset to reuse it.',
+        'Analytics aggregates samples in the selected date range. The chalkiness section shows the chalky % and mean R_chalk over time, the R_chalk distribution of every kernel, a breakdown by rice variety, device or region, and a comparison of model configurations A–D and both methods. The estimated PNS section shows grade distribution, defect trends, limiting factors and foreign matter.',
       ),
+      p('Use Filter range to change dates, station and grade focus. Add chart builds custom charts; save the view as a preset to reuse it.'),
+      {
+        t: 'callout',
+        tone: 'tip',
+        title: 'Model comparison',
+        text: 'Until blind evaluation is available, the comparison shows what each model measured, not which one is right. Accuracy, sensitivity, specificity, F1 and Cohen’s κ against human evaluators will be added then.',
+      },
     ],
   },
   {
     slug: 'test-grading',
     section: 'Using the Dashboard',
     title: 'Test Grading',
-    blocks: [p('Superadmins can upload White-LED and IR image pairs to grade them without an edge device. Results are stored as normal scans tagged with the session name.')],
+    blocks: [
+      p(
+        'Admins, researchers and operators can upload RGB and NIR image pairs to analyse them without a device. Results are stored like any other run, tagged with the session name.',
+      ),
+    ],
+  },
+  {
+    slug: 'chalkiness',
+    section: 'Chalkiness & Grading',
+    title: 'Measuring chalkiness',
+    blocks: [
+      p(
+        'The model segments each kernel and the chalky region inside it. For every rice kernel GrainVision computes the chalky ratio, R_chalk = chalky pixels inside the kernel ÷ kernel pixels.',
+      ),
+      {
+        t: 'code',
+        text: 'R_chalk = pixels(chalky mask ∩ grain mask) / pixels(grain mask)\nchalky kernel  ⇔  R_chalk ≥ 0.50\nchalky %       = chalky kernels / rice kernels × 100\nmean R_chalk   = average R_chalk over rice kernels',
+      },
+      p(
+        'The 0.50 cut-off follows the NCT Chapter XVI criterion that half or more of the kernel looks chalky. Paddy and foreign matter are not rice kernels and are excluded from both numbers.',
+      ),
+      h2('Threshold sensitivity'),
+      p(
+        'Kernels with R_chalk between 0.40 and 0.60 are borderline: a small change in the cut-off decides whether they count. The scan detail page lets you move the cut-off across that range to see how much the result depends on it. Reported results always use 0.50.',
+      ),
+    ],
   },
   {
     slug: 'how-grading-works',
-    section: 'Grading & Standards',
-    title: 'How grading works',
+    section: 'Chalkiness & Grading',
+    title: 'Estimated PNS grade',
     blocks: [
       p(
-        'Each kernel is detected and classified. The share of each defect class by weight is computed and compared against the PNS/BAFS 290:2025 maximums. The sample receives the best grade for which every factor is within its limit.',
+        'Alongside chalkiness, each sample gets an estimated PNS/BAFS 290:2025 grade from four factors: chalky, broken, discolored and red kernels, each as a percentage of rice kernels by count. Each factor qualifies for its own grade, and the sample gets the worst of them.',
       ),
       {
         t: 'callout',
         tone: 'tip',
-        title: 'Grading rule: strictest factor prevails',
-        text: 'If broken grains qualify for Grade 1 but chalky grains only qualify for Grade 3, the sample is Grade 3 and chalky is the limiting factor.',
+        title: 'Strictest factor prevails',
+        text: 'If broken kernels qualify for Grade 1 but chalky kernels only for Grade 3, the sample is Grade 3 and chalky is the limiting factor.',
+      },
+      {
+        t: 'callout',
+        tone: 'warning',
+        title: 'Why it is only an estimate',
+        text: 'The standard specifies limits by weight. Image-based counts can differ from weight-based results, brewers are not measured, and broken kernels are estimated from length.',
       },
     ],
   },
   {
     slug: 'quality-grades',
-    section: 'Grading & Standards',
-    title: 'Quality Grades & PNS Standards',
+    section: 'Chalkiness & Grading',
+    title: 'PNS grade limits',
     blocks: [
-      p('Milled rice is classified into Premium, Grades 1 to 5, and Off-Grade. The table below lists the maximum percentage by weight allowed for each grading factor.'),
-      { t: 'callout', tone: 'tip', title: 'Grading Rule: Strictest Factor Prevails', text: 'The final grade is the lowest grade reached by any single factor.' },
+      p(
+        'Milled rice is classified into Premium, Grades 1 to 5, and Off-Grade. The table lists the maximum percentage allowed per factor (by weight in the standard; applied to count-based estimates here).',
+      ),
+      h2('Threshold comparison table'),
+      { t: 'gradeTable' },
+      p('Values are taken from PNS/BAFS 290:2025, Table 2. Update them in one place (src/lib/grading.ts) if the standard is revised.'),
       {
         t: 'callout',
         tone: 'warning',
-        title: 'Foreign Matter & Paddy Contamination Limits',
-        text: 'Foreign matter and paddy counts are reported separately and can disqualify a sample regardless of kernel factors.',
+        title: 'Foreign matter & paddy',
+        text: 'Foreign matter and paddy are counted and reported separately; they do not set the estimated grade.',
       },
-      h2('Threshold comparison table'),
-      { t: 'gradeTable' },
-      p('Values are taken from PNS/BAFS 290:2025, Table 2. Update the thresholds in one place (src/lib/grading.ts) if the standard is revised.'),
     ],
   },
   {
     slug: 'defect-types',
-    section: 'Grading & Standards',
-    title: 'Defect types',
+    section: 'Chalkiness & Grading',
+    title: 'Kernel classes & defects',
     blocks: [
+      p('The model is trained on six classes: clear, chalky, discolored, paddy, red and foreign matter. The dashboard derives two more labels from measurements.'),
       {
         t: 'list',
         items: [
-          'Chalky — kernels whose chalky ratio R_chalk (chalky area ÷ kernel area) is 0.50 or more.',
-          'Broken — estimated from length: kernels shorter than half (50%) of the sample’s whole-kernel length.',
+          'Chalky — a rice kernel whose R_chalk is 0.50 or more.',
+          'Broken — estimated from length: a rice kernel shorter than half (50%) of the sample’s whole-kernel length.',
           'Discolored — kernels with a changed natural colour due to heat or fungal damage.',
-          'Red — kernels with red bran layer covering a quarter or more of the surface.',
+          'Red — kernels with a red bran layer.',
+          'Paddy and foreign matter — counted, but excluded from chalkiness and the estimated grade.',
+          'Brewers — not measured.',
         ],
       },
     ],
   },
   {
     slug: 'edge-overview',
-    section: 'Edge Client',
-    title: 'Overview',
+    section: 'Edge Device',
+    title: 'Hardware overview',
     blocks: [
-      p(
-        'The edge client runs on a Raspberry Pi with a white-LED camera and a NoIR camera. It captures image pairs, uploads them, reports heartbeats every 30 seconds and queues work while offline.',
-      ),
+      p('The capture device is built around a Raspberry Pi 5 inside a light-tight acrylic enclosure.'),
+      {
+        t: 'list',
+        items: [
+          'A slit hopper with vibration levelers spreads the sample into a single layer.',
+          'A stepper-driven belt conveyor moves kernels under the camera one frame at a time.',
+          'One Pi NoIR camera with an 850 nm filter captures each frame under white light and again under NIR, with the LEDs switched between captures.',
+          'The two images are aligned (ECC registration) into one 4-channel RGB-NIR image for the model.',
+          'The Pi runs the model locally with active cooling and a touchscreen, works without internet, and syncs results to the dashboard when connected.',
+        ],
+      },
     ],
-  },
-  {
-    slug: 'installing',
-    section: 'Edge Client',
-    title: 'Installing on a Raspberry Pi',
-    blocks: [
-      p('Flash Raspberry Pi OS (64-bit), enable both camera interfaces, then install the client.'),
-      { t: 'code', text: 'curl -fsSL https://example.com/install.sh | sh\nsudo systemctl enable --now grain-edge' },
-    ],
-  },
-  {
-    slug: 'first-time-setup',
-    section: 'Edge Client',
-    title: 'First-time setup',
-    blocks: [p('On first boot the device shows a pairing code. Enter it in Devices → Add device to link the device to your organisation and region.')],
   },
   {
     slug: 'daily-operation',
-    section: 'Edge Client',
-    title: 'Daily operation',
-    blocks: [p('Spread the sample on the tray, close the lid and press capture. Results appear in the dashboard within a few seconds.')],
-  },
-  {
-    slug: 'configuration',
-    section: 'Edge Client',
-    title: 'Configuration & modes',
-    blocks: [p('Configuration lives in /etc/grain-edge/config.toml. Modes: online (default), offline queueing and calibration.')],
-  },
-  {
-    slug: 'troubleshooting',
-    section: 'Edge Client',
-    title: 'Updates & troubleshooting',
-    blocks: [p('Updates install automatically at night. If a device shows Offline, check power and network, then review its event timeline in Devices.')],
-  },
-  {
-    slug: 'developer-reference',
-    section: 'Edge Client',
-    title: 'Developer reference',
-    blocks: [p('The edge client authenticates with an X-Device-ID header and posts image pairs to /edge/v1/sessions.')],
+    section: 'Edge Device',
+    title: 'Operation',
+    blocks: [
+      p(
+        'Start a session on the touchscreen, pour the sample into the hopper and start the run. The device shows the result when the last frame is processed and syncs it to the dashboard.',
+      ),
+      {
+        t: 'callout',
+        tone: 'tip',
+        title: 'Being written',
+        text: 'Installation, calibration and troubleshooting guides will be added by the edge-client team as the device firmware is finalised.',
+      },
+    ],
   },
   {
     slug: 'api',
     section: 'Technical Reference',
     title: 'API',
     blocks: [
-      p('The dashboard talks to a REST API through the functions in src/api/index.ts. Planned endpoints:'),
+      p(
+        'The dashboard talks to the GrainVision API (FastAPI, api-server repository) through the functions in src/api/index.ts. Sign-in uses Supabase Auth; the API then answers GET /v1/auth/me with your profile and role. Endpoints for runs, kernels and devices are being built — the API’s own reference is served at /docs on the server.',
+      ),
       {
         t: 'code',
-        text: 'GET  /api/scans?tab=&search=&device=&from=&to=\nGET  /api/scans/:id\nPOST /api/scans/:id/corrections\nPOST /api/scans/:id/override\nGET  /api/devices\nGET  /api/devices/:id/events\nGET  /api/analytics?from=&to=&station=&grades=\nGET  /api/suggestions\nPOST /api/suggestions\nPOST /api/test-grading',
+        text: 'GET  /v1/health\nGET  /v1/auth/me\nGET  /v1/runs            (planned)\nGET  /v1/runs/{id}/kernels (planned)\nGET  /v1/runs/{id}/sweep   (planned)\nGET  /v1/devices         (planned)',
       },
     ],
   },
@@ -242,7 +284,7 @@ export const DOCS: DocPage[] = [
     title: 'Data model',
     blocks: [
       p(
-        'Core entities: Device, Scan (with factor values, grade, detections), Correction, DeviceEvent and Suggestion. TypeScript definitions live in src/api/types.ts and mirror the planned database tables.',
+        'A run (scan) belongs to a device and covers all image pairs of one sample. It holds the chalky summary (chalky %, mean R_chalk), the estimated grade, the model configuration and method, processing time and registration error. Each kernel holds its class, R_chalk, length, width and mask. TypeScript definitions live in src/api/types.ts.',
       ),
     ],
   },

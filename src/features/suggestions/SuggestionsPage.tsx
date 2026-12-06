@@ -36,9 +36,15 @@ export default function SuggestionsPage() {
     <>
       <Topbar title="Suggestions" subtitle="Share ideas to improve the platform." />
       <PageBody>
+        <div role="note" className="flex items-start gap-3 rounded-xl border border-gold/40 bg-gold/10 px-4 py-3 text-xs">
+          <Badge tone="gold">Coming later</Badge>
+          <p className="text-fg-muted">
+            Suggestions are not connected to the server yet. You can try the page, but posts are kept only in this browser session and are not shared with the team.
+          </p>
+        </div>
         <div className="grid gap-4 lg:grid-cols-[1fr_1.35fr] lg:items-start">
           <Card>
-            <CardHeader title="New Suggestion" subtitle="Your submission will be saved in real time." />
+            <CardHeader title="New Suggestion" subtitle="Preview only — not saved to the server yet." />
             <form onSubmit={handleSubmit((v) => create.mutate(v))} className="space-y-4 px-4 pb-5 sm:px-5" noValidate>
               <div>
                 <Label htmlFor="title">Title</Label>

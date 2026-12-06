@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Check, ImageUp, Info, Loader2, Plus, Trash2 } from 'lucide-react'
 import { listDevices, submitTestGrading } from '@/api'
+import { ChalkPct } from '@/components/grade'
 import { PageBody, Topbar } from '@/components/layout/AppShell'
 import { Button } from '@/components/ui/button'
 import { Badge, Card, CardHeader, EmptyState, ErrorState, Input, Progress, Select } from '@/components/ui/primitives'
@@ -93,7 +94,7 @@ export default function TestGradingPage() {
             <Card>
               <CardHeader
                 title="Image pairs"
-                subtitle="Each pair is one White-LED (raw) capture and its matching near-IR (NoIR) capture of the same tray."
+                subtitle="Each pair is one white-light (RGB) capture and its matching 850 nm NIR capture of the same frame."
                 actions={<Badge tone="outline">{complete} complete</Badge>}
               />
               <div className="space-y-3 px-4 pb-5 sm:px-5">
@@ -113,8 +114,8 @@ export default function TestGradingPage() {
                       )}
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <Dropzone label="White-LED (raw)" file={p.white} onFile={(f) => setPairs(pairs.map((x, j) => (j === i ? { ...x, white: f } : x)))} />
-                      <Dropzone label="IR (NoIR)" file={p.ir} onFile={(f) => setPairs(pairs.map((x, j) => (j === i ? { ...x, ir: f } : x)))} />
+                      <Dropzone label="RGB (white light)" file={p.white} onFile={(f) => setPairs(pairs.map((x, j) => (j === i ? { ...x, white: f } : x)))} />
+                      <Dropzone label="NIR (850 nm)" file={p.ir} onFile={(f) => setPairs(pairs.map((x, j) => (j === i ? { ...x, ir: f } : x)))} />
                     </div>
                   </div>
                 ))}
@@ -139,21 +140,28 @@ export default function TestGradingPage() {
                   <Loader2 className="animate-spin" /> Grading…
                 </>
               ) : (
-                'Submit for grading'
+                'Submit for analysis'
               )}
             </Button>
             {(!sessionDone || !complete) && <p className="-mt-2 text-center text-[11px] text-fg-muted">Choose a device, name the session and add at least one complete pair.</p>}
           </div>
 
           <Card className="xl:sticky xl:top-20">
-            <CardHeader title="Result" subtitle="The graded result appears here after submission." />
+            <CardHeader title="Result" subtitle="The chalkiness result appears here after submission." />
             <div className="px-4 pb-5 sm:px-5">
               {!result ? (
-                <EmptyState title={submit.isPending ? 'Grading in progress…' : 'No result yet'} body="Submit image pairs to see the grade, limiting factor and factor breakdown." />
+                <EmptyState title={submit.isPending ? 'Analysing…' : 'No result yet'} body="Submit image pairs to see the chalky %, mean R_chalk and the estimated PNS grade." />
               ) : (
                 <div className="rounded-lg bg-surface-2 p-4">
-                  <span className="eyebrow">Result</span>
-                  <div className="mt-2 font-serif text-3xl">{GRADE_LABEL[result.grade!]}</div>
+                  <span className="eyebrow">Chalkiness · threshold 0.50</span>
+                  <div className="mt-1 flex items-end gap-5">
+                    <ChalkPct pct={result.chalk!.count_chalky_pct} className="font-serif text-4xl font-normal" />
+                    <div className="pb-1 text-xs text-fg-muted">
+                      mean R_chalk <b className="text-fg tabular-nums">{result.chalk!.mean_r_chalk.toFixed(3)}</b> · {result.chalk!.kernel_count} kernels
+                    </div>
+                  </div>
+                  <div className="eyebrow mt-5">Estimated PNS grade</div>
+                  <div className="mt-1 font-serif text-2xl">{GRADE_LABEL[result.grade!]}</div>
                   <div className="eyebrow mt-4 mb-1.5">Limiting factor</div>
                   <div className="flex items-center justify-between rounded-md border border-border bg-surface px-3 py-2 text-xs">
                     <span className="capitalize">{result.limitingFactor ?? 'none'}</span>

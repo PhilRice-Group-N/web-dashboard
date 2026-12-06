@@ -7,6 +7,8 @@ export interface Member {
   /** First name, shown on the page. */
   name: string
   surname: string
+  /** Full name as written in the proposal. */
+  fullName: string
   roles: string[]
   /** One-line summary shown in the contact section. */
   blurb: string
@@ -27,10 +29,10 @@ export interface Part {
 
 /** The four parts of the system, in data-flow order. */
 export const PARTS: Part[] = [
-  { id: 'edge', name: 'Edge device', repo: 'edge-client', icon: Cpu, body: 'Raspberry Pi kiosk that captures white-LED and infrared images.' },
-  { id: 'model', name: 'AI model', repo: 'ai-training-model', icon: Sparkles, body: 'Detects and classifies every grain in the image pair.' },
-  { id: 'api', name: 'API server', repo: 'api-server', icon: Server, body: 'Receives scans, runs the model and grades per PNS/BAFS 290:2025.' },
-  { id: 'dashboard', name: 'Dashboard', repo: 'web-dashboard', icon: LayoutDashboard, body: 'Where analysts review results, correct grains and track quality.' },
+  { id: 'edge', name: 'Edge device', repo: 'edge-client', icon: Cpu, body: 'Raspberry Pi 5 with one NoIR camera: captures each frame under white light and 850 nm NIR.' },
+  { id: 'model', name: 'AI model', repo: 'ai-training-model', icon: Sparkles, body: 'YOLO26n-seg segments each kernel and its chalky region from the aligned RGB-NIR image.' },
+  { id: 'api', name: 'API server', repo: 'api-server', icon: Server, body: 'Stores runs and kernels, computes R_chalk results and the estimated PNS grade.' },
+  { id: 'dashboard', name: 'Dashboard', repo: 'web-dashboard', icon: LayoutDashboard, body: 'Where researchers review chalkiness results, compare models and export kernel data.' },
 ]
 
 const ALL = (link: Link) => ({ edge: link, model: link, api: link, dashboard: link })
@@ -43,6 +45,7 @@ export const TEAM: Member[] = [
   {
     name: 'Lyster',
     surname: 'Arbiol',
+    fullName: 'John Lyster T. Arbiol',
     roles: ['Frontend', 'Project Manager'],
     blurb: 'Built the web dashboard and manages the project.',
     email: 'arbioljohnlyster25@gmail.com',
@@ -53,9 +56,10 @@ export const TEAM: Member[] = [
   {
     name: 'Joshua',
     surname: 'Arco',
+    fullName: 'Joshua D. Arco',
     roles: ['Edge Client', 'AI Training'],
     blurb: 'Built the edge client and trained the AI model.',
-    email: 'johnjoshua@gmail.com',
+    email: 'arcojoshua21@gmail.com',
     photo: '/team/arco.jpg',
     focus: '50% 40%',
     parts: { edge: 'builds', model: 'builds' },
@@ -63,9 +67,10 @@ export const TEAM: Member[] = [
   {
     name: 'Clyde',
     surname: 'Perez',
+    fullName: 'John Clyde J. Perez',
     roles: ['AI Training', 'QA Tester'],
     blurb: 'Trained the AI model and tests the system.',
-    email: 'johnclyde@gmail.com',
+    email: 'perezjohnclyde21@gmail.com',
     photo: '/team/perez.jpg',
     focus: '50% 40%',
     parts: { ...ALL('tests'), model: 'builds' },
@@ -73,6 +78,7 @@ export const TEAM: Member[] = [
   {
     name: 'Kevin',
     surname: 'Muyco',
+    fullName: 'John Kevin S. Muyco',
     roles: ['Edge Client', 'Backend'],
     blurb: 'Helped build the edge client and the API server.',
     email: 'johnkevin@gmail.com',
@@ -83,9 +89,10 @@ export const TEAM: Member[] = [
   {
     name: 'Angelo',
     surname: 'Singson',
+    fullName: 'Sol Angelo C. Singson',
     roles: ['QA Tester'],
     blurb: 'Tests the system end to end.',
-    email: 'johnangelo@gmail.com',
+    email: 'solangelosingson@gmail.com',
     photo: '/team/singson.jpg',
     focus: '80% 45%',
     parts: ALL('tests'),

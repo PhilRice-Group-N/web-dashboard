@@ -14,7 +14,8 @@ export function DemoCta() {
             <div>
               <h2 className="font-serif text-3xl leading-tight sm:text-4xl">Want a {BRAND.name} device at your facility?</h2>
               <p className="mt-3 max-w-xl text-sm opacity-85">
-                We’re piloting with labs, mills and cooperatives across the Visayas. Tell us about your workflow and we’ll set up a demo.
+                We’re evaluating GrainVision at the DA-PhilRice Central Experiment Station, with regional station pilots planned. Tell us about your workflow and we’ll set up a
+                demo.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">

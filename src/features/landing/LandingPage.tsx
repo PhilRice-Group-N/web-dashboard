@@ -3,7 +3,6 @@ import { Link } from '@tanstack/react-router'
 import { ArrowRight, ChevronDown } from 'lucide-react'
 import { BotanicalPattern } from '@/components/illustrations'
 import { Button } from '@/components/ui/button'
-import { REGIONS } from '@/mocks/seed'
 import { onAnchor } from './hooks'
 import { Footer, PoweredBy, PublicHeader } from './PublicLayout'
 // Each "wow" section is self-contained — delete the import + its line below to drop it.
@@ -16,10 +15,10 @@ import { DemoCta } from './sections/DemoCta'
 const LiveFleet = lazy(() => import('./sections/LiveFleet'))
 
 const STATS = [
-  ['7 PNS grades', 'From Premium down to Off-Grade, following the national standard.'],
-  ['Chalkiness first', 'Chalky % and mean R_chalk per sample, plus estimated broken, discolored and red kernels.'],
-  [`${REGIONS.length} Visayas regions`, 'Devices deployed across Western, Central and Eastern Visayas and Negros Island.'],
-  ['Real-time results', 'Scans appear in the dashboard seconds after capture.'],
+  ['Chalkiness first', 'Every kernel gets a chalky ratio, R_chalk; a sample reports its chalky % and mean R_chalk.'],
+  ['RGB + 850 nm NIR', 'One NoIR camera captures each frame under white and near-infrared light, aligned into one image.'],
+  ['Estimated PNS grade', 'Chalky, broken, discolored and red kernels against PNS/BAFS 290:2025 — an image-based estimate.'],
+  ['Edge-first', 'Runs on a Raspberry Pi 5 without internet; results sync to the dashboard.'],
 ]
 
 export default function LandingPage() {
@@ -41,12 +40,13 @@ export default function LandingPage() {
         </a>
         <div className="relative mx-auto grid w-full max-w-7xl items-center gap-10 px-4 pt-8 pb-16 sm:px-6 md:grid-cols-[1fr_1.05fr] lg:gap-16">
           <div>
-            <div className="eyebrow anim-hero-in mb-4">AI-powered · PNS/BAFS 290:2025</div>
+            <div className="eyebrow anim-hero-in mb-4">RGB-NIR · Chalkiness · NCT &amp; PNS/BAFS 290:2025</div>
             <h1 className="anim-hero-in font-serif text-5xl leading-[0.95] tracking-tight text-fg sm:text-6xl lg:text-7xl" style={{ animationDelay: '80ms' }}>
               Automated Rice Quality Analysis
             </h1>
             <p className="anim-hero-in mt-5 max-w-md text-sm leading-relaxed text-fg-muted" style={{ animationDelay: '160ms' }}>
-              Grade milled rice in seconds with a low-cost edge device and computer vision — consistent, standards-based results for labs, mills and field stations.
+              Measure chalkiness kernel by kernel with a low-cost RGB-NIR edge device — consistent, objective results for seed testing and quality labs, with an estimated PNS grade
+              alongside.
             </p>
             <div className="anim-hero-in mt-7 flex flex-wrap items-center gap-3" style={{ animationDelay: '240ms' }}>
               <Button asChild caps>

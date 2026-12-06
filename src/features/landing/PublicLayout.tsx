@@ -87,7 +87,7 @@ export function PoweredBy() {
   return (
     <div className="bg-forest">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-        <span className="text-[10px] font-semibold tracking-[0.12em] text-forest-fg/80 uppercase">Powered by</span>
+        <span className="text-[10px] font-semibold tracking-[0.12em] text-forest-fg/80 uppercase">In collaboration with</span>
         <div className="flex gap-2">
           {BRAND.partners.map((p) => (
             <span key={p} className="rounded-md bg-surface px-5 py-1.5 text-[11px] font-semibold text-fg">
@@ -108,9 +108,9 @@ export function Footer() {
           <div className="col-span-2 max-w-xs space-y-3 md:col-span-1">
             <Logo />
             <p className="text-xs leading-relaxed text-forest-fg/75">
-              Automated, standards-based rice quality grading — from kernel capture on the edge device to a graded result in your dashboard.
+              Automated rice chalkiness quantification — RGB-NIR capture on the edge device, kernel-level results in your dashboard.
             </p>
-            <p className="text-[11px] text-forest-fg/60">Grading per PNS/BAFS 290:2025</p>
+            <p className="text-[11px] text-forest-fg/60">Aligned with NCT Chapter XVI and PNS/BAFS 290:2025 — image-based estimate</p>
           </div>
           <FooterCol
             title="Explore"

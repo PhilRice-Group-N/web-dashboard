@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { Aggregation, Granularity, MetricKey } from '@/api'
+import { METRICS, type Aggregation, type Granularity, type MetricKey } from '@/api'
 import type { AnalyticsFilters } from '@/api/types'
 
 export type ChartType = 'line' | 'bar' | 'area' | 'donut' | 'composed'
@@ -56,6 +56,16 @@ export const useAnalytics = create<AnalyticsState>()(
       },
       deletePreset: (name) => set({ presets: get().presets.filter((p) => p.name !== name) }),
     }),
-    { name: 'gv-analytics', partialize: (s) => ({ charts: s.charts, presets: s.presets }) },
+    {
+      name: 'gv-analytics',
+      partialize: (s) => ({ charts: s.charts, presets: s.presets }),
+      // v1: metrics were renamed when brewers was dropped and chalkiness added — discard saved charts using unknown metrics.
+      version: 1,
+      migrate: (persisted) => {
+        const p = (persisted ?? {}) as { charts?: CustomChart[]; presets?: Preset[] }
+        const valid = (c: CustomChart) => c.primary in METRICS && (c.secondary == null || c.secondary in METRICS)
+        return { charts: (p.charts ?? []).filter(valid), presets: (p.presets ?? []).map((x) => ({ ...x, charts: x.charts.filter(valid) })) } as AnalyticsState
+      },
+    },
   ),
 )
