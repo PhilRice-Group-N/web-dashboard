@@ -7,7 +7,7 @@ import type { ResultsQuery, Scan } from '@/api/types'
 import { PageBody, Topbar } from '@/components/layout/AppShell'
 import { ChalkPct, GradeBadge, PendingGrade, StatusBadge } from '@/components/grade'
 import { Button } from '@/components/ui/button'
-import { Badge, Card, EmptyState, Input, Kpi, Select, Skeleton, Tabs } from '@/components/ui/primitives'
+import { Badge, Card, EmptyState, Input, Kpi, QueryError, Select, Skeleton, Tabs } from '@/components/ui/primitives'
 import { FACTOR_LABEL, GRADE_LABEL } from '@/lib/grading'
 import { downloadFile, fmtDateTime, shortId, toCsv } from '@/lib/utils'
 import { useUi } from '@/store'
@@ -25,7 +25,7 @@ export default function ResultsPage() {
   const [preview, setPreview] = useState<Scan | null>(null)
 
   const query: ResultsQuery = { tab, search, deviceId, chalk, region, from: from || undefined, to: to || undefined }
-  const { data: scans, isLoading } = useQuery({ queryKey: ['scans', query], queryFn: () => listScans(query), placeholderData: (p) => p })
+  const { data: scans, isLoading, error, refetch } = useQuery({ queryKey: ['scans', query], queryFn: () => listScans(query), placeholderData: (p) => p })
 
   // Pagination (client-side for now; the API will take ?page=&pageSize= later).
   const [page, setPage] = useState(1)
@@ -166,6 +166,10 @@ export default function ResultsPage() {
               {Array.from({ length: 6 }, (_, i) => (
                 <Skeleton key={i} className="h-11" />
               ))}
+            </div>
+          ) : error && !scans ? (
+            <div className="p-4">
+              <QueryError error={error} what="results" onRetry={() => refetch()} />
             </div>
           ) : !scans?.length ? (
             <div className="p-4">

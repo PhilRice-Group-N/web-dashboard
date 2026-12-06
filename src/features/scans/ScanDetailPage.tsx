@@ -9,7 +9,7 @@ import { PageBody, Topbar } from '@/components/layout/AppShell'
 import { GrainCrop, GrainImage, type ImageMode } from '@/components/GrainImage'
 import { ChalkPct, GradeBadge, GradeLadder, LABEL_COLOR, PendingGrade } from '@/components/grade'
 import { Button } from '@/components/ui/button'
-import { Badge, Card, CardHeader, ErrorState, Skeleton, Tabs } from '@/components/ui/primitives'
+import { Badge, Card, CardHeader, QueryError, Skeleton, Tabs } from '@/components/ui/primitives'
 import { FACTORS, FACTOR_LABEL, GRADE_LABEL, THRESHOLDS, gradeForFactor, nextBetterGrade, type Factor } from '@/lib/grading'
 import {
   BROKEN_LENGTH_RATIO,
@@ -34,7 +34,17 @@ import { chartTooltip } from '@/features/analytics/chartTheme'
 
 export default function ScanDetailPage() {
   const { scanId } = useParams({ from: '/app/scans/$scanId' })
-  const { data: scan, isLoading, error, refetch } = useQuery({ queryKey: ['scan', scanId], queryFn: () => getScan(scanId) })
+  const {
+    data: scan,
+    isLoading,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: ['scan', scanId],
+    queryFn: () => getScan(scanId),
+    // Queued or processing runs finish on the server; check again every few seconds until they do.
+    refetchInterval: (q) => (q.state.data && (q.state.data.status === 'pending' || q.state.data.status === 'processing') ? 5_000 : false),
+  })
 
   return (
     <>
@@ -62,7 +72,7 @@ export default function ScanDetailPage() {
             <Skeleton className="h-96" />
           </div>
         ) : error || !scan ? (
-          <ErrorState title="Couldn’t load this scan" body={(error as Error)?.message} onRetry={() => refetch()} />
+          <QueryError error={error ?? new Error('This scan returned no data.')} what="this scan" onRetry={() => refetch()} />
         ) : (
           <ScanDetail scan={scan} />
         )}

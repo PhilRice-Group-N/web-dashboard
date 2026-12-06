@@ -1,6 +1,7 @@
 import { forwardRef, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { AlertTriangle, ChevronDown, Inbox, RotateCw } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { describeError } from '@/lib/errors'
 import { Button } from './button'
 
 export function Card({ className, ...p }: HTMLAttributes<HTMLDivElement>) {
@@ -151,6 +152,19 @@ export function ErrorState({ title, body, onRetry, className }: { title: string;
         </div>
       </div>
     </div>
+  )
+}
+
+/** ErrorState for a failed query: picks wording from the error (offline, 403, 404, 503…) and shows the request id. */
+export function QueryError({ error, what, onRetry, className }: { error: unknown; what?: string; onRetry?: () => void; className?: string }) {
+  const info = describeError(error, what)
+  return (
+    <ErrorState
+      className={className}
+      title={info.title}
+      body={info.requestId ? `${info.body} (Request ID: ${info.requestId})` : info.body}
+      onRetry={info.retryable ? onRetry : undefined}
+    />
   )
 }
 

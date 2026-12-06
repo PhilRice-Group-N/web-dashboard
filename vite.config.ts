@@ -33,5 +33,19 @@ export default defineConfig(({ mode }) => {
       }),
     ],
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+    build: {
+      rollupOptions: {
+        output: {
+          // Long-lived vendor chunks: they change rarely, so browsers keep them cached across app updates.
+          // Charts and the map are left to Rollup so they stay lazy (only pages that draw them download them).
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return
+            if (/[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return 'react'
+            if (id.includes('@tanstack')) return 'tanstack'
+            if (/@radix-ui|@floating-ui|react-remove-scroll|aria-hidden|react-style-singleton|use-callback-ref|use-sidecar/.test(id)) return 'radix'
+          },
+        },
+      },
+    },
   }
 })

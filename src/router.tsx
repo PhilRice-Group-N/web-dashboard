@@ -1,7 +1,7 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, redirect, ScrollRestoration } from '@tanstack/react-router'
 import { getAnalytics, getResultsSummary, getScan, listDevices, listScans, listSuggestions } from '@/api'
-import { AppShell } from '@/components/layout/AppShell'
 import { NotFound } from '@/components/layout/NotFound'
+import { RouteError } from '@/components/layout/RouteError'
 import { useAnalytics } from '@/features/analytics/store'
 import { queryClient } from '@/lib/queryClient'
 import { useUi } from '@/store'
@@ -59,7 +59,8 @@ const app = createRoute({
   },
   // Sidebar fleet status. Evaluators are blinded from devices, so don't fetch for them.
   loader: ({ context }) => (canAccess(context.user.role, '/devices') ? q.ensureQueryData(devicesQuery) : undefined),
-  component: AppShell,
+  // Signed-in shell (sidebar, menus) loads on demand, so public pages don't download it.
+  component: lazyRouteComponent(() => import('@/components/layout/AppShell'), 'AppShell'),
 })
 
 /** Per-page role check: sends the user to their own home page if their role can't open this one. */
@@ -148,6 +149,8 @@ export const router = createRouter({
   scrollRestoration: true,
   // Wraps navigations in document.startViewTransition() where supported (see styles.css); others navigate instantly.
   defaultViewTransition: true,
+  // Loader or render failures inside a page show a recoverable error screen instead of a blank page.
+  defaultErrorComponent: RouteError,
 })
 
 declare module '@tanstack/react-router' {

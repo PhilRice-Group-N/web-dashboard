@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { METRICS, getMetricSeries, type Aggregation, type Granularity, type MetricKey } from '@/api'
 import type { AnalyticsFilters } from '@/api/types'
 import { Button } from '@/components/ui/button'
-import { Chip, Label, Select, Skeleton } from '@/components/ui/primitives'
+import { Chip, Label, QueryError, Select, Skeleton } from '@/components/ui/primitives'
 import { Sheet } from '@/components/ui/sheet'
 import { CustomChartView } from './CustomChartView'
 import { useAnalytics, type ChartType, type CustomChart } from './store'
@@ -23,7 +23,7 @@ export function ChartEditor({ chart, onClose, filters }: { chart: CustomChart | 
   }, [chart])
 
   const metrics = [c.primary, ...(c.secondary ? [c.secondary] : [])]
-  const { data } = useQuery({
+  const { data, error, refetch } = useQuery({
     queryKey: ['metric-series', filters, metrics, c.granularity, c.aggregation],
     queryFn: () => getMetricSeries(filters, metrics, c.granularity, c.aggregation),
     enabled: !!chart,
@@ -116,6 +116,8 @@ export function ChartEditor({ chart, onClose, filters }: { chart: CustomChart | 
           <div className="rounded-lg border border-border bg-surface-2/50 p-2">
             {data ? (
               <CustomChartView data={data} type={c.type} primary={c.primary} secondary={c.type === 'donut' ? null : c.secondary} height={200} />
+            ) : error ? (
+              <QueryError error={error} what="the preview" onRetry={() => refetch()} />
             ) : (
               <Skeleton className="h-48" />
             )}

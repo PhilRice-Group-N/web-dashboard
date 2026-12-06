@@ -10,7 +10,7 @@ import { REGIONS } from '@/mocks/seed'
 import { PageBody, Topbar } from '@/components/layout/AppShell'
 import { ChalkPct, GradeBadge } from '@/components/grade'
 import { Button } from '@/components/ui/button'
-import { Badge, Card, CardHeader, Chip, EmptyState, Input, Kpi, Select, Skeleton } from '@/components/ui/primitives'
+import { Badge, Card, CardHeader, Chip, EmptyState, Input, Kpi, QueryError, Select, Skeleton } from '@/components/ui/primitives'
 import { GRADES, GRADE_COLOR, GRADE_LABEL } from '@/lib/grading'
 import { cn, fmtDate, fmtFull, timeAgo } from '@/lib/utils'
 import { chartTooltip } from '@/features/analytics/chartTheme'
@@ -32,7 +32,7 @@ export default function DevicesPage() {
   const [q, setQ] = useState('')
   const [mapOpen, setMapOpen] = useState(false)
 
-  const { data: devices, isLoading } = useQuery({ queryKey: ['devices'], queryFn: listDevices, refetchInterval: 30_000 })
+  const { data: devices, isLoading, error, refetch } = useQuery({ queryKey: ['devices'], queryFn: listDevices, refetchInterval: 30_000 })
   const { data: allScans } = useQuery({ queryKey: ['scans', 'devices-page'], queryFn: () => listScans({ tab: 'all', search: '', deviceId: 'all', chalk: 'all', region: 'all' }) })
 
   const today = new Date().toDateString()
@@ -156,7 +156,8 @@ export default function DevicesPage() {
               <CardHeader title="Device cards" subtitle="Status, last sync and health reported by each device" actions={<Badge tone="outline">{filtered.length} devices</Badge>} />
               <div className="grid gap-3 px-4 pb-4 sm:grid-cols-2 sm:px-5">
                 {isLoading && Array.from({ length: 2 }, (_, i) => <Skeleton key={i} className="h-40" />)}
-                {!isLoading && !filtered.length && <EmptyState className="sm:col-span-2" title="No devices match" body="Clear the filters to see the whole fleet." />}
+                {error && !devices && <QueryError className="sm:col-span-2" error={error} what="devices" onRetry={() => refetch()} />}
+                {!isLoading && !error && !filtered.length && <EmptyState className="sm:col-span-2" title="No devices match" body="Clear the filters to see the whole fleet." />}
                 {filtered.map((d) => (
                   <DeviceCard key={d.id} device={d} selected={d.id === selectedId} onClick={() => select(d.id)} />
                 ))}
@@ -335,7 +336,12 @@ function Ring({ label, value, unit = '%', max = 100 }: { label: string; value: n
 }
 
 function DeviceDetail({ device, onBack }: { device: Device; onBack: () => void }) {
-  const { data: scans } = useQuery({ queryKey: ['device-scans', device.id], queryFn: () => listDeviceScans(device.id) })
+  const {
+    data: scans,
+    isLoading: scansLoading,
+    error: scansError,
+    refetch: refetchScans,
+  } = useQuery({ queryKey: ['device-scans', device.id], queryFn: () => listDeviceScans(device.id) })
   const t = device.telemetry
 
   const dist = GRADES.map((g) => ({ grade: g, name: GRADE_LABEL[g], value: scans?.filter((s) => s.grade === g).length ?? 0 }))
@@ -422,7 +428,11 @@ function DeviceDetail({ device, onBack }: { device: Device; onBack: () => void }
       <div className="mt-4">
         <div className="rounded-lg bg-surface-2 p-4">
           <div className="mb-3 text-sm font-semibold">Recent scans</div>
-          {!scans?.length ? (
+          {scansLoading ? (
+            <Skeleton className="h-32" />
+          ) : scansError && !scans ? (
+            <QueryError error={scansError} what="this device’s scans" onRetry={() => refetchScans()} />
+          ) : !scans?.length ? (
             <EmptyState title="No scans yet" body="Scans from this device will appear here." className="bg-surface" />
           ) : (
             <div className="overflow-x-auto rounded-md bg-surface">

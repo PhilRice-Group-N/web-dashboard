@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { describeError } from '@/lib/errors'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -6,7 +7,7 @@ import { Wheat } from 'lucide-react'
 import { createSuggestion, listSuggestions } from '@/api'
 import { PageBody, Topbar } from '@/components/layout/AppShell'
 import { Button } from '@/components/ui/button'
-import { Badge, Card, CardHeader, FieldError, Input, Label, Skeleton, Textarea } from '@/components/ui/primitives'
+import { Badge, Card, CardHeader, FieldError, Input, Label, QueryError, Skeleton, Textarea } from '@/components/ui/primitives'
 import { initials, timeAgo } from '@/lib/utils'
 
 const schema = z.object({
@@ -17,7 +18,7 @@ type Values = z.infer<typeof schema>
 
 export default function SuggestionsPage() {
   const qc = useQueryClient()
-  const { data, isLoading } = useQuery({ queryKey: ['suggestions'], queryFn: listSuggestions })
+  const { data, isLoading, error, refetch } = useQuery({ queryKey: ['suggestions'], queryFn: listSuggestions })
   const {
     register,
     handleSubmit,
@@ -60,6 +61,7 @@ export default function SuggestionsPage() {
                 {create.isPending ? 'Submitting…' : 'Submit'}
               </Button>
               {create.isSuccess && <p className="text-xs text-primary">Thanks! Your suggestion was posted.</p>}
+              {create.isError && <FieldError>{describeError(create.error, 'suggestions').body}</FieldError>}
             </form>
           </Card>
 
@@ -67,6 +69,7 @@ export default function SuggestionsPage() {
             <CardHeader title="Suggestions feed" actions={<Badge tone="outline">{data?.length ?? 0} suggestions</Badge>} />
             <div className="space-y-3 px-4 pb-5 sm:px-5">
               {isLoading && Array.from({ length: 2 }, (_, i) => <Skeleton key={i} className="h-20" />)}
+              {error && !data && <QueryError error={error} what="suggestions" onRetry={() => refetch()} />}
               {data?.length === 0 && (
                 <div className="py-4 text-center">
                   <div className="flex h-40 items-center justify-center rounded-lg bg-surface-2">

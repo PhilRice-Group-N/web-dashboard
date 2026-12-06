@@ -56,10 +56,16 @@ Notes from implementation:
 5. **About**: prototype parts list per the proposal (slit hopper with vibration levelers, stepper-driven indexed belt conveyor, Pi NoIR camera with 850 nm filter, switched white/NIR LEDs, Raspberry Pi 5 with active cooling and touchscreen, light-tight acrylic enclosure); full names; "Powered by" PhilRice and CIT-U.
 6. **Docs**: chalkiness method, `R_chalk`, threshold, estimate disclaimer.
 
-## Phase 4 — Robustness
+## Phase 4 — Robustness — **done, branch `feat/robustness`**
 
-- Loading, empty, error, unauthorized and pending states on every page (required by backend #16).
-- Code splitting (map, charts) for faster phone loads.
+- Loading, empty, error, unauthorized and pending states on every page (required by backend #16):
+  - `describeError()` maps the api-server envelope to wording: offline, 401, 403, 404, 400/409/422, 503; shows the request ID.
+  - `QueryError` on Results, Scan detail, Devices (list and per-device scans), Analytics (page, custom charts, editor preview) and Suggestions; Test Grading and Suggestions show submit errors.
+  - Scan detail re-checks queued/processing runs every 5 s until they finish.
+  - `RouteError` replaces a blank page when a loader or render fails; a stale deploy asks for a reload.
+  - React Query retries network/5xx once and never retries 4xx.
+- Code splitting: vendor chunks (react, tanstack, radix) cache across updates; the signed-in shell, charts and map load only where used. No chunk over 500 kB.
+- Open contract gaps with the backend are tracked in web-dashboard issue #5.
 
 ## Later — depends on backend work
 
