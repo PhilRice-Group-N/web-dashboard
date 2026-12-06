@@ -1,10 +1,12 @@
-import { AlertCircle, CheckCircle2, Clock, Droplet, Loader2, Pencil, Scissors, Sparkles, XCircle } from 'lucide-react'
-import type { GrainLabel, ScanStatus } from '@/api/types'
+import { AlertCircle, CheckCircle2, Clock, Droplet, Loader2, Scissors, XCircle } from 'lucide-react'
+import type { ScanStatus } from '@/api/types'
+import type { KernelLabel } from '@/lib/chalkiness'
 import { GRADES, GRADE_COLOR, GRADE_LABEL, type Factor, type Grade } from '@/lib/grading'
 import { cn } from '@/lib/utils'
 import { Badge } from './ui/primitives'
 
-export function GradeBadge({ grade, size = 'sm', className, short }: { grade: Grade; size?: 'sm' | 'lg'; className?: string; short?: boolean }) {
+/** `est` prefixes the label with "Est." — use it wherever a grade stands alone, since every grade here is an image-based estimate. */
+export function GradeBadge({ grade, size = 'sm', className, short, est }: { grade: Grade; size?: 'sm' | 'lg'; className?: string; short?: boolean; est?: boolean }) {
   const c = GRADE_COLOR[grade]
   return (
     <span
@@ -19,6 +21,7 @@ export function GradeBadge({ grade, size = 'sm', className, short }: { grade: Gr
         borderColor: `color-mix(in oklab, ${c} 55%, transparent)`,
       }}
     >
+      {est && 'Est. '}
       {short ? GRADE_LABEL[grade].replace('Grade no. ', 'G') : GRADE_LABEL[grade]}
     </span>
   )
@@ -26,7 +29,6 @@ export function GradeBadge({ grade, size = 'sm', className, short }: { grade: Gr
 
 const STATUS: Record<ScanStatus, { label: string; tone: 'green' | 'gold' | 'red' | 'blue' | 'neutral'; icon?: React.ReactNode }> = {
   graded: { label: 'Graded', tone: 'green' },
-  corrected: { label: 'Corrected', tone: 'gold', icon: <Pencil /> },
   pending: { label: 'Pending', tone: 'gold' },
   processing: { label: 'Processing', tone: 'blue' },
   failed: { label: 'Failed', tone: 'red' },
@@ -61,13 +63,12 @@ export function PendingGrade({ status }: { status: ScanStatus }) {
 const FACTOR_ICON: Record<Factor | 'clear', React.ReactNode> = {
   broken: <Scissors />,
   chalky: <AlertCircle />,
-  brewers: <Sparkles />,
   discolored: <Droplet />,
   red: <XCircle />,
   clear: <CheckCircle2 />,
 }
 
-export function FactorChip({ factor }: { factor: Factor | GrainLabel }) {
+export function FactorChip({ factor }: { factor: Factor | 'clear' }) {
   return (
     <Badge tone="neutral" className="text-fg-muted">
       {FACTOR_ICON[factor]}
@@ -86,11 +87,18 @@ export function GradeLadder({ current, className }: { current?: Grade | null; cl
   )
 }
 
-export const LABEL_COLOR: Record<GrainLabel, string> = {
+export const LABEL_COLOR: Record<KernelLabel, string> = {
   clear: '#9ccf6a',
-  broken: '#e0533f',
-  chalky: '#e6b54a',
-  brewers: '#c77dd6',
-  discolored: '#d98b3a',
+  chalky: '#f08a4b',
+  broken: '#6fb3e0',
+  discolored: '#d9a03a',
   red: '#e0533f',
+  paddy: '#c9b27a',
+  foreign: '#b48ad6',
+}
+
+/** Chalky % shown as the headline number, coloured by band (< 5 %, 5–10 %, ≥ 10 %). */
+export function ChalkPct({ pct, className }: { pct: number; className?: string }) {
+  const tone = pct < 5 ? 'text-[var(--grade-2)]' : pct < 10 ? 'text-[color-mix(in_oklab,var(--gold)_80%,var(--fg))]' : 'text-danger'
+  return <span className={cn('font-semibold tabular-nums', tone, className)}>{pct.toFixed(1)}%</span>
 }

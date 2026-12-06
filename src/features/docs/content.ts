@@ -167,9 +167,8 @@ export const DOCS: DocPage[] = [
       {
         t: 'list',
         items: [
-          'Broken — kernel pieces shorter than ¾ of a whole kernel.',
-          'Brewers — small broken pieces that pass through a 1.4 mm sieve.',
-          'Chalky — kernels with an opaque, chalk-like area covering half or more of the grain.',
+          'Chalky — kernels whose chalky ratio R_chalk (chalky area ÷ kernel area) is 0.50 or more.',
+          'Broken — estimated from length: kernels shorter than half (50%) of the sample’s whole-kernel length.',
           'Discolored — kernels with a changed natural colour due to heat or fungal damage.',
           'Red — kernels with red bran layer covering a quarter or more of the surface.',
         ],

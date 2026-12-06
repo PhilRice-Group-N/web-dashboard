@@ -6,6 +6,7 @@ import { useAnalytics } from '@/features/analytics/store'
 import { queryClient } from '@/lib/queryClient'
 import { useUi } from '@/store'
 import { canAccess, ensureSession, homeFor, type GuardedPage } from '@/auth'
+import type { ResultsQuery } from '@/api/types'
 
 /*
  * Loaders prefetch each page's data into the query cache *before* the route renders.
@@ -72,11 +73,11 @@ export const resultsRoute = createRoute({
   getParentRoute: () => app,
   path: '/results',
   beforeLoad: allow('/results'),
-  validateSearch: (s: Record<string, unknown>): { tab?: 'all' | 'attention' | 'corrected' } => (s.tab === 'attention' || s.tab === 'corrected' ? { tab: s.tab } : {}),
+  validateSearch: (s: Record<string, unknown>): { tab?: 'all' | 'attention' } => (s.tab === 'attention' ? { tab: 'attention' } : {}),
   loaderDeps: ({ search }) => ({ tab: search.tab ?? 'all' }),
   loader: ({ deps }) => {
     const region = useUi.getState().region
-    const query = { tab: deps.tab, search: '', deviceId: 'all', region }
+    const query: ResultsQuery = { tab: deps.tab, search: '', deviceId: 'all', chalk: 'all', region }
     return Promise.all([
       q.ensureQueryData({ queryKey: ['scans', query], queryFn: () => listScans(query) }),
       q.ensureQueryData({ queryKey: ['results-summary', region], queryFn: () => getResultsSummary(region) }),
@@ -97,7 +98,7 @@ export const devicesRoute = createRoute({
   path: '/devices',
   beforeLoad: allow('/devices'),
   validateSearch: (s: Record<string, unknown>): { device?: string } => (typeof s.device === 'string' ? { device: s.device } : {}),
-  loader: () => q.ensureQueryData({ queryKey: ['scans', 'devices-page'], queryFn: () => listScans({ tab: 'all', search: '', deviceId: 'all', region: 'all' }) }),
+  loader: () => q.ensureQueryData({ queryKey: ['scans', 'devices-page'], queryFn: () => listScans({ tab: 'all', search: '', deviceId: 'all', chalk: 'all', region: 'all' }) }),
   component: lazyRouteComponent(() => import('@/features/devices/DevicesPage')),
 })
 const analytics = createRoute({

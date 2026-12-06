@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Calendar, ChevronLeft, ChevronRight, Cpu, Download, Search } from 'lucide-react'
-import { getResultsSummary, listDevices, listScans } from '@/api'
-import type { Scan } from '@/api/types'
+import { Calendar, ChevronLeft, ChevronRight, Cpu, Download, Layers, Search } from 'lucide-react'
+import { HIGH_CHALK_PCT, getResultsSummary, listDevices, listScans } from '@/api'
+import type { ResultsQuery, Scan } from '@/api/types'
 import { PageBody, Topbar } from '@/components/layout/AppShell'
-import { FactorChip, GradeBadge, PendingGrade, StatusBadge } from '@/components/grade'
+import { ChalkPct, GradeBadge, PendingGrade, StatusBadge } from '@/components/grade'
 import { Button } from '@/components/ui/button'
 import { Badge, Card, EmptyState, Input, Kpi, Select, Skeleton, Tabs } from '@/components/ui/primitives'
-import { GRADE_LABEL } from '@/lib/grading'
+import { FACTOR_LABEL, GRADE_LABEL } from '@/lib/grading'
 import { downloadFile, fmtDateTime, shortId, toCsv } from '@/lib/utils'
 import { useUi } from '@/store'
 import { ScanPreview } from './ScanPreview'
@@ -19,11 +19,12 @@ export default function ResultsPage() {
   const region = useUi((s) => s.region)
   const [search, setSearch] = useState('')
   const [deviceId, setDeviceId] = useState('all')
+  const [chalk, setChalk] = useState<ResultsQuery['chalk']>('all')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [preview, setPreview] = useState<Scan | null>(null)
 
-  const query = { tab, search, deviceId, region, from: from || undefined, to: to || undefined }
+  const query: ResultsQuery = { tab, search, deviceId, chalk, region, from: from || undefined, to: to || undefined }
   const { data: scans, isLoading } = useQuery({ queryKey: ['scans', query], queryFn: () => listScans(query), placeholderData: (p) => p })
 
   // Pagination (client-side for now; the API will take ?page=&pageSize= later).
@@ -45,13 +46,23 @@ export default function ResultsPage() {
         scans.map((s) => ({
           id: s.id,
           status: s.status,
-          grade: s.grade ? GRADE_LABEL[s.grade] : '',
-          limiting_factor: s.limitingFactor ?? '',
+          captured_at: s.capturedAt,
           device: deviceName[s.deviceId] ?? s.deviceId,
           operator: s.operator,
           variety: s.variety ?? '',
-          captured_at: s.capturedAt,
-          ...s.factors,
+          model_config: s.model.config,
+          method: s.model.method,
+          model_version: s.model.version,
+          kernels: s.chalk?.kernel_count ?? '',
+          chalky_count: s.chalk?.chalky_count ?? '',
+          count_chalky_pct: s.chalk ? +s.chalk.count_chalky_pct.toFixed(2) : '',
+          mean_r_chalk: s.chalk ? +s.chalk.mean_r_chalk.toFixed(4) : '',
+          threshold: s.chalk?.threshold ?? '',
+          est_pns_grade: s.grade ? GRADE_LABEL[s.grade] : '',
+          est_limiting_factor: s.limitingFactor ?? '',
+          ...Object.fromEntries(Object.entries(s.factors ?? {}).map(([f, v]) => [`est_${f}_pct`, v])),
+          paddy: s.paddyCount,
+          foreign_matter: s.foreignCount,
         })),
       ),
     )
@@ -59,7 +70,7 @@ export default function ResultsPage() {
 
   return (
     <>
-      <Topbar title="Results" subtitle="Graded rice scans feed from every device in your fleet." />
+      <Topbar title="Results" subtitle="Chalkiness results from every device in your fleet." />
       <PageBody>
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           <Kpi label="Scans today" value={summary?.scansToday ?? '–'}>
@@ -67,18 +78,17 @@ export default function ResultsPage() {
               {summary ? (summary.scansDelta === 0 ? '— No change' : `${summary.scansDelta > 0 ? '▲' : '▼'} ${Math.abs(summary.scansDelta)} vs yesterday`) : '…'}
             </Badge>
           </Kpi>
+          <Kpi
+            label="Avg chalky kernels"
+            value={summary?.avgChalkyPct != null ? <ChalkPct pct={summary.avgChalkyPct} className="font-normal" /> : '–'}
+            hint={summary ? `Last 7 days · ${summary.recentRuns} runs` : undefined}
+          />
+          <Kpi label="Mean R_chalk" value={summary?.meanRChalk != null ? summary.meanRChalk.toFixed(3) : '–'} hint="Chalky area ÷ kernel area, last 7 days" />
           <Kpi label="Online devices" value={summary ? `${summary.online} / ${summary.totalDevices}` : '–'}>
             <Badge tone={summary && summary.online === summary.totalDevices ? 'green' : 'gold'} dot className="mt-2">
               {summary && summary.online === summary.totalDevices ? 'All online' : `${summary ? summary.totalDevices - summary.online : 0} not active`}
             </Badge>
           </Kpi>
-          <Kpi label="Top grade in range">
-            <div className="mt-1.5">{summary?.topGrade ? <GradeBadge grade={summary.topGrade} size="lg" /> : <span className="font-serif text-2xl">—</span>}</div>
-            <Badge tone="green" className="mt-2">
-              ↗ Best grade
-            </Badge>
-          </Kpi>
-          <Kpi label="Premium share" value={summary ? `${summary.premiumShare.toFixed(1)}%` : '–'} hint="Share of graded scans at Premium" />
         </div>
 
         <Card>
@@ -98,7 +108,6 @@ export default function ResultsPage() {
                     </>
                   ),
                 },
-                { value: 'corrected', label: 'Corrected' },
               ]}
             />
           </div>
@@ -109,7 +118,7 @@ export default function ResultsPage() {
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search grade, factor, operator, device…"
+                placeholder="Search operator, variety, device, model…"
                 className="h-9 pl-9 text-xs"
                 aria-label="Search results"
               />
@@ -129,6 +138,20 @@ export default function ResultsPage() {
                       {d.name}
                     </option>
                   ))}
+                </Select>
+              </label>
+              <label className="relative flex items-center">
+                <Layers className="pointer-events-none absolute left-3 z-10 size-3.5 text-fg-muted" />
+                <Select
+                  value={chalk}
+                  onChange={(e) => setChalk(e.target.value as ResultsQuery['chalk'])}
+                  className="w-full sm:w-40 [&_select]:h-9 [&_select]:pl-8 [&_select]:text-xs"
+                  aria-label="Chalky share"
+                >
+                  <option value="all">Any chalkiness</option>
+                  <option value="low">Under 5% chalky</option>
+                  <option value="mid">5–{HIGH_CHALK_PCT}% chalky</option>
+                  <option value="high">{HIGH_CHALK_PCT}%+ chalky</option>
                 </Select>
               </label>
               <DateRange from={from} to={to} onChange={(f, t) => (setFrom(f), setTo(t))} />
@@ -155,8 +178,8 @@ export default function ResultsPage() {
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="border-y border-border bg-surface-2 text-left">
-                      {['Status', 'Grade', 'Limiting factor', 'Device', 'Operator', 'Rice variety', 'Captured'].map((h) => (
-                        <th key={h} className="eyebrow px-4 py-3 font-semibold">
+                      {['Status', 'Chalky', 'Mean R_chalk', 'Est. PNS grade', 'Model', 'Device', 'Operator', 'Rice variety', 'Captured'].map((h) => (
+                        <th key={h} className="eyebrow px-4 py-3 font-semibold whitespace-nowrap">
                           {h}
                         </th>
                       ))}
@@ -174,8 +197,14 @@ export default function ResultsPage() {
                         <td className="px-4 py-3">
                           <StatusBadge status={s.status} />
                         </td>
-                        <td className="px-4 py-3">{s.grade ? <GradeBadge grade={s.grade} /> : <PendingGrade status={s.status} />}</td>
-                        <td className="px-4 py-3">{s.limitingFactor ? <FactorChip factor={s.limitingFactor} /> : <span className="text-fg-muted">—</span>}</td>
+                        <td className="px-4 py-3 text-sm">{s.chalk ? <ChalkPct pct={s.chalk.count_chalky_pct} /> : <PendingGrade status={s.status} />}</td>
+                        <td className="px-4 py-3 tabular-nums">{s.chalk ? s.chalk.mean_r_chalk.toFixed(3) : '—'}</td>
+                        <td className="px-4 py-3" title={s.limitingFactor ? `Limited by ${FACTOR_LABEL[s.limitingFactor].toLowerCase()}` : undefined}>
+                          {s.grade ? <GradeBadge grade={s.grade} est short /> : <span className="text-fg-muted">—</span>}
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge tone="outline">{s.model.config}</Badge>
+                        </td>
                         <td className="px-4 py-3 font-mono text-fg-muted" title={deviceName[s.deviceId]}>
                           {shortId(s.deviceId)}
                         </td>
@@ -194,8 +223,15 @@ export default function ResultsPage() {
                     <button type="button" onClick={() => setPreview(s)} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-surface-2">
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          {s.grade ? <GradeBadge grade={s.grade} /> : <PendingGrade status={s.status} />}
-                          <StatusBadge status={s.status} />
+                          {s.chalk ? (
+                            <span className="text-sm">
+                              <ChalkPct pct={s.chalk.count_chalky_pct} /> <span className="text-[11px] text-fg-muted">chalky</span>
+                            </span>
+                          ) : (
+                            <PendingGrade status={s.status} />
+                          )}
+                          {s.grade && <GradeBadge grade={s.grade} est short />}
+                          {s.status !== 'graded' && <StatusBadge status={s.status} />}
                         </div>
                         <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-fg-muted">
                           <span>{fmtDateTime(s.capturedAt)}</span>
@@ -203,10 +239,10 @@ export default function ResultsPage() {
                           <span>{deviceName[s.deviceId] ?? shortId(s.deviceId)}</span>
                           <span>·</span>
                           <span>{s.operator}</span>
-                          {s.limitingFactor && (
+                          {s.chalk && (
                             <>
                               <span>·</span>
-                              <span>limit: {s.limitingFactor}</span>
+                              <span>R {s.chalk.mean_r_chalk.toFixed(3)}</span>
                             </>
                           )}
                         </div>

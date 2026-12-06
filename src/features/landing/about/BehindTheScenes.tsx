@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { GrainImage } from '@/components/GrainImage'
 import { RiceMacro, RiceTerraces } from '@/components/illustrations'
-import { DEMO_SAMPLE, useReducedMotion } from '../hooks'
+import { DEMO_KERNELS, DEMO_SAMPLE, useReducedMotion } from '../hooks'
 import { PrototypeBlueprint } from './Prototype'
 
 interface Shot {
@@ -13,6 +13,7 @@ interface Shot {
 }
 
 const s = DEMO_SAMPLE
+const k = DEMO_KERNELS
 
 /**
  * Behind-the-scenes strip. Replace each `art` placeholder with a real `src` photo
@@ -20,9 +21,9 @@ const s = DEMO_SAMPLE
  */
 const SHOTS: Shot[] = [
   { caption: 'Building the capture rig', art: <PrototypeBlueprint compact /> },
-  { caption: 'Grains on black felt, white-LED', art: <GrainImage detections={s.detections} seed={s.seed} mode="raw" preserveAspectRatio="xMidYMid slice" /> },
-  { caption: 'The same tray under infrared', art: <GrainImage detections={s.detections} seed={s.seed} mode="ir" preserveAspectRatio="xMidYMid slice" /> },
-  { caption: 'Labelling grains for training', art: <GrainImage detections={s.detections} seed={s.seed} mode="annotated" preserveAspectRatio="xMidYMid slice" /> },
+  { caption: 'Kernels under white light', art: <GrainImage kernels={k} seed={s.seed} mode="rgb" preserveAspectRatio="xMidYMid slice" /> },
+  { caption: 'The same frame at 850 nm NIR', art: <GrainImage kernels={k} seed={s.seed} mode="nir" preserveAspectRatio="xMidYMid slice" /> },
+  { caption: 'Annotating kernels for training', art: <GrainImage kernels={k} seed={s.seed} mode="outlines" preserveAspectRatio="xMidYMid slice" /> },
   { caption: 'Collecting rice samples', art: <RiceMacro className="h-full w-full" /> },
   { caption: 'Where the rice comes from', art: <RiceTerraces className="h-full w-full" /> },
 ]

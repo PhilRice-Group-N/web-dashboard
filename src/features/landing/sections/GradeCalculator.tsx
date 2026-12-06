@@ -6,13 +6,13 @@ import { Section, SectionHead } from '../PublicLayout'
 
 /** Uses the exact same grading code as the dashboard (src/lib/grading.ts), so results always match. */
 const PRESETS: { name: string; values: FactorValues }[] = [
-  { name: 'Premium sample', values: { broken: 3.2, chalky: 2.1, brewers: 0.05, discolored: 0.2, red: 0.4 } },
-  { name: 'Typical market rice', values: { broken: 12.5, chalky: 4.6, brewers: 0.15, discolored: 0.6, red: 1.2 } },
-  { name: 'Chalky batch', values: { broken: 6, chalky: 10.4, brewers: 0.1, discolored: 0.4, red: 0.8 } },
-  { name: 'Off-grade', values: { broken: 48, chalky: 8, brewers: 1.2, discolored: 4, red: 3 } },
+  { name: 'Premium sample', values: { broken: 3.2, chalky: 2.1, discolored: 0.2, red: 0.4 } },
+  { name: 'Typical market rice', values: { broken: 12.5, chalky: 4.6, discolored: 0.6, red: 1.2 } },
+  { name: 'Chalky batch', values: { broken: 6, chalky: 10.4, discolored: 0.4, red: 0.8 } },
+  { name: 'Off-grade', values: { broken: 48, chalky: 8, discolored: 4, red: 3 } },
 ]
 
-const STEP: Record<Factor, number> = { broken: 0.5, chalky: 0.1, brewers: 0.05, discolored: 0.1, red: 0.1 }
+const STEP: Record<Factor, number> = { broken: 0.5, chalky: 0.1, discolored: 0.1, red: 0.1 }
 const MAX = Object.fromEntries(FACTORS.map((f) => [f, +(THRESHOLDS.g5[f] * 1.25).toFixed(2)])) as Record<Factor, number>
 
 export function GradeCalculator() {

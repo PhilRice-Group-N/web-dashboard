@@ -1,5 +1,5 @@
-import type { Correction, Detection, Device, DeviceEvent, GrainLabel, Scan, ScanStatus, Suggestion } from '@/api/types'
-import { FACTORS, GRADES, THRESHOLDS, gradeSample, type FactorValues, type Grade } from '@/lib/grading'
+import type { Device, DeviceEvent, Kernel, KernelClass, RunModel, Scan, ScanStatus, Suggestion } from '@/api/types'
+import { chalkiness, estimateGrade, estimatedFactors } from '@/lib/chalkiness'
 
 /** Deterministic PRNG so mock data is stable across reloads. */
 export function rng(seed: number) {
@@ -50,31 +50,34 @@ export const devices: Device[] = [
 const OPERATORS = ['seashore', 'test', 'mtorres', 'jdelacruz']
 const VARIETIES = ['NSIC Rc222', 'NSIC Rc216', 'Jasmine', 'Dinorado', null]
 
-/** Generate factor values that land on `target` grade, with one factor near its limit. */
-function factorsFor(target: Grade, r: () => number): FactorValues {
-  const lower = GRADES.indexOf(target) > 0 ? THRESHOLDS[GRADES[GRADES.indexOf(target) - 1] as keyof typeof THRESHOLDS] : null
-  const upper = target === 'off' ? null : THRESHOLDS[target as keyof typeof THRESHOLDS]
-  const limiting = FACTORS[Math.floor(r() * FACTORS.length)]!
-  const v = {} as FactorValues
-  for (const f of FACTORS) {
-    if (f === limiting && lower) {
-      const lo = lower[f]
-      const hi = upper ? upper[f] : lo * 1.6
-      v[f] = +(lo + (hi - lo) * (0.15 + r() * 0.8)).toFixed(2)
-    } else {
-      const cap = THRESHOLDS.premium[f]
-      v[f] = +(r() < 0.45 ? 0 : cap * r() * 0.9).toFixed(2)
-    }
+/**
+ * Per-scan defect profile, so the fleet shows a realistic spread from clean to heavily chalky samples.
+ * Rates are shares of rice kernels; paddy and foreign matter are occasional extra objects.
+ */
+function profileFor(r: () => number) {
+  const roll = r()
+  return {
+    chalky: roll < 0.45 ? r() * 0.05 : roll < 0.8 ? 0.04 + r() * 0.07 : 0.1 + r() * 0.12,
+    broken: r() < 0.5 ? r() * 0.08 : 0.06 + r() * 0.3,
+    discolored: r() < 0.6 ? r() * 0.006 : r() * 0.03,
+    red: r() < 0.6 ? r() * 0.012 : r() * 0.05,
+    paddy: r() * 0.01,
+    foreign: r() * 0.006,
   }
-  return v
 }
 
-const LABEL_FOR: Record<string, GrainLabel> = { broken: 'broken', chalky: 'chalky', brewers: 'brewers', discolored: 'discolored', red: 'red' }
+/** R_chalk for one rice kernel: clearly chalky kernels sit above 0.50, a few land in the 0.40–0.60 borderline band. */
+function rChalkFor(chalky: boolean, r: () => number) {
+  if (chalky) return +(r() < 0.25 ? 0.5 + r() * 0.1 : 0.6 + r() * 0.35).toFixed(3)
+  const roll = r()
+  return +(roll < 0.55 ? r() * 0.08 : roll < 0.9 ? 0.08 + r() * 0.3 : 0.38 + r() * 0.12).toFixed(3)
+}
 
-function detectionsFor(total: number, factors: FactorValues | null, r: () => number): Detection[] {
-  const out: Detection[] = []
+/** Kernels for one image pair, laid out without overlaps on the tray. */
+function kernelsFor(pair: number, count: number, first: number, profile: ReturnType<typeof profileFor>, r: () => number): Kernel[] {
+  const out: Kernel[] = []
   const placed: { x: number; y: number }[] = []
-  for (let i = 0; i < total; i++) {
+  for (let i = 0; i < count; i++) {
     let x = 0
     let y = 0
     for (let tries = 0; tries < 30; tries++) {
@@ -83,55 +86,53 @@ function detectionsFor(total: number, factors: FactorValues | null, r: () => num
       if (placed.every((p) => Math.hypot(p.x - x, p.y - y) > 0.085)) break
     }
     placed.push({ x, y })
-    let label: GrainLabel = 'clear'
-    if (factors) {
-      const roll = r() * 100
-      let acc = 0
-      for (const f of FACTORS) {
-        acc += factors[f] * 1.6
-        if (roll < acc) {
-          label = LABEL_FOR[f]!
-          break
-        }
-      }
-    }
+    const roll = r()
+    const cls: KernelClass =
+      roll < profile.paddy
+        ? 'paddy'
+        : roll < profile.paddy + profile.foreign
+          ? 'foreign'
+          : roll < profile.paddy + profile.foreign + profile.discolored
+            ? 'discolored'
+            : roll < profile.paddy + profile.foreign + profile.discolored + profile.red
+              ? 'red'
+              : 'rice'
+    const rice = cls !== 'paddy' && cls !== 'foreign'
+    const broken = rice && r() < profile.broken
+    const length = cls === 'paddy' ? 8 + r() * 1.5 : cls === 'foreign' ? 2 + r() * 4 : broken ? 1.8 + r() * 1.2 : 5.6 + r() * 1.4
+    const width = cls === 'paddy' ? 2.6 + r() * 0.5 : 1.8 + r() * 0.5
     const angle = Math.floor(r() * 180) - 90
-    const long = label === 'broken' || label === 'brewers' ? 0.035 + r() * 0.015 : 0.06 + r() * 0.02
+    const long = Math.min(0.09, (length / 7) * 0.075)
     const vertical = Math.abs(angle) > 45
     out.push({
-      grain: i + 1,
+      kernel: first + i,
+      pair,
+      cls,
+      confidence: +(0.62 + r() * 0.37).toFixed(2),
+      r_chalk: rice ? rChalkFor(r() < profile.chalky, r) : null,
+      length_mm: +length.toFixed(2),
+      width_mm: +width.toFixed(2),
       x,
       y,
       w: vertical ? 0.035 : long,
       h: vertical ? long : 0.035,
       angle,
-      label,
-      confidence: +(0.55 + r() * 0.44).toFixed(2),
-      lengthMm: +(label === 'broken' || label === 'brewers' ? 2.8 + r() * 2 : 4.2 + r() * 2.4).toFixed(1),
     })
   }
   return out
 }
 
+const MODELS: RunModel[] = [
+  { config: 'D', method: 'end_to_end', version: 'yolo26n-seg-d-0.3' },
+  { config: 'D', method: 'two_stage', version: 'yolo26n-seg-d-0.3' },
+  { config: 'A', method: 'end_to_end', version: 'yolo26n-seg-a-0.3' },
+  { config: 'B', method: 'end_to_end', version: 'yolo26n-seg-b-0.3' },
+  { config: 'C', method: 'end_to_end', version: 'yolo26n-seg-c-0.3' },
+]
+
 function makeScans(): Scan[] {
   const r = rng(290)
   const scans: Scan[] = []
-  const gradeWeights: [Grade, number][] = [
-    ['premium', 30],
-    ['g1', 20],
-    ['g2', 16],
-    ['g3', 14],
-    ['g4', 8],
-    ['g5', 6],
-    ['off', 6],
-  ]
-  const pickGrade = () => {
-    let roll = r() * 100
-    for (const [g, w] of gradeWeights) {
-      if ((roll -= w) < 0) return g
-    }
-    return 'premium' as Grade
-  }
   for (let i = 0; i < 72; i++) {
     const device = devices[i % 4 === 0 ? 1 : 0]!
     const capturedAt = new Date(NOW - i * 9.5 * 60 * MIN - Math.floor(r() * 120) * MIN).toISOString()
@@ -139,28 +140,15 @@ function makeScans(): Scan[] {
     if (i === 1) status = 'processing'
     else if (i === 2) status = 'pending'
     else if (i === 4 || i === 31) status = 'failed'
-    else if (i % 6 === 3) status = 'corrected'
-    const done = status === 'graded' || status === 'corrected'
-    const factors = done ? factorsFor(pickGrade(), r) : null
-    const result = factors ? gradeSample(factors) : null
-    const totalGrains = done ? 12 + Math.floor(r() * 30) : 0
+    const done = status === 'graded'
+    const pairs = done ? 6 + Math.floor(r() * 7) : status === 'failed' ? 0 : 6
+    const profile = profileFor(r)
+    const kernels: Kernel[] = []
+    if (done) for (let p = 0; p < pairs; p++) kernels.push(...kernelsFor(p, 22 + Math.floor(r() * 14), kernels.length + 1, profile, r))
+    const estimate = done ? estimateGrade(kernels) : null
     const id = uuid(r)
-    const detections = done ? detectionsFor(totalGrains, factors, r) : []
-    const corrections: Correction[] =
-      status === 'corrected' && result
-        ? [
-            {
-              id: uuid(r),
-              grain: Math.min(8, totalGrains),
-              from: 'clear',
-              to: result.limitingFactor ?? 'chalky',
-              gradeBefore: GRADES[Math.max(0, GRADES.indexOf(result.grade) - 1)]!,
-              gradeAfter: result.grade,
-              at: new Date(new Date(capturedAt).getTime() + 40 * MIN).toISOString(),
-              by: 'Juan Dela Cruz',
-            },
-          ]
-        : []
+    // Mostly the fusion model (D); the rest are comparison runs for the four-way experiment.
+    const model = MODELS[i % 7 < 3 ? 0 : i % 7 === 3 ? 1 : (i % 7) - 2]!
     scans.push({
       id,
       deviceId: device.id,
@@ -169,17 +157,17 @@ function makeScans(): Scan[] {
       region: device.region,
       status,
       capturedAt,
-      totalGrains,
-      factors,
-      grade: result?.grade ?? null,
-      limitingFactor: result?.limitingFactor ?? null,
-      sizeClass: r() < 0.6 ? 'unclassified' : r() < 0.5 ? 'long' : 'medium',
-      estimate: r() < 0.5 ? 'short' : 'medium',
-      foreignMatter: +(r() * 0.4 + i * 0.004).toFixed(2),
-      paddy: Math.floor(r() * 6 + (72 - i) * 0.05),
-      batches: 3,
-      detections,
-      corrections,
+      pairs,
+      kernels,
+      chalk: done ? chalkiness(kernels) : null,
+      factors: done ? estimatedFactors(kernels) : null,
+      grade: estimate?.grade ?? null,
+      limitingFactor: estimate?.limitingFactor ?? null,
+      paddyCount: kernels.filter((k) => k.cls === 'paddy').length,
+      foreignCount: kernels.filter((k) => k.cls === 'foreign').length,
+      model,
+      processingMs: done ? Math.round(pairs * (380 + r() * 260)) : null,
+      registrationPx: done ? +(i === 9 ? 2.6 : 0.3 + r() * 1.4).toFixed(2) : null,
       seed: Math.floor(r() * 1e6),
     })
   }

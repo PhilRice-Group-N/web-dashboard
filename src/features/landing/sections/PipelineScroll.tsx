@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Camera, ClipboardCheck, Cpu, type LucideIcon } from 'lucide-react'
 import { GrainCrop, GrainImage } from '@/components/GrainImage'
-import { GradeBadge } from '@/components/grade'
+import { ChalkPct, GradeBadge } from '@/components/grade'
 import { Progress } from '@/components/ui/primitives'
 import { FACTORS, FACTOR_LABEL, THRESHOLDS } from '@/lib/grading'
 import { cn } from '@/lib/utils'
 import { useMediaQuery } from '@/lib/useMediaQuery'
-import { DEMO_SAMPLE, useReducedMotion } from '../hooks'
+import { CHALKY_THRESHOLD, isBorderline } from '@/lib/chalkiness'
+import { DEMO_KERNELS, DEMO_SAMPLE, DEMO_WHOLE, useReducedMotion } from '../hooks'
 import { SectionHead } from '../PublicLayout'
 
 interface Step {
@@ -24,38 +25,42 @@ const STEPS: Step[] = [
   {
     n: '01',
     label: 'Capture',
-    title: 'Two cameras, one tray',
+    title: 'Visible and near-infrared, one frame',
     icon: Camera,
-    body: 'The Raspberry Pi edge device photographs the sample under white-LED light and with a near-infrared camera, then uploads the image pair.',
+    body: 'Kernels move under a single NoIR camera on the Raspberry Pi. Each frame is captured under white light and again under 850 nm NIR, then the two are aligned into one RGB-NIR image.',
     visual: () => (
       <div className="relative h-full">
         <div className="absolute inset-0 overflow-hidden rounded-2xl">
-          <GrainImage detections={s.detections} seed={s.seed} mode="raw" />
+          <GrainImage kernels={DEMO_KERNELS} seed={s.seed} mode="rgb" />
         </div>
         <div className="absolute right-4 bottom-4 w-1/3 overflow-hidden rounded-xl border-2 border-white/80 shadow-xl">
           <div className="aspect-square">
-            <GrainImage detections={s.detections} seed={s.seed} mode="ir" />
+            <GrainImage kernels={DEMO_KERNELS} seed={s.seed} mode="nir" />
           </div>
-          <div className="bg-black/70 px-2 py-1 text-[10px] font-semibold text-white">NoIR</div>
+          <div className="bg-black/70 px-2 py-1 text-[10px] font-semibold text-white">850 nm NIR</div>
         </div>
-        <span className="absolute top-4 left-4 rounded-full bg-black/55 px-2.5 py-1 text-[10px] font-semibold tracking-wide text-white uppercase">White-LED</span>
+        <span className="absolute top-4 left-4 rounded-full bg-black/55 px-2.5 py-1 text-[10px] font-semibold tracking-wide text-white uppercase">RGB</span>
       </div>
     ),
   },
   {
     n: '02',
-    label: 'Grade',
-    title: 'Every kernel classified',
+    label: 'Measure',
+    title: 'Every kernel measured',
     icon: Cpu,
-    body: 'A detection model labels each kernel — clear, broken, chalky, discolored — and converts the counts into factor percentages graded against PNS/BAFS 290:2025.',
+    body: 'A segmentation model outlines each kernel and its chalky region. The chalky ratio R_chalk decides whether a kernel is chalky (≥ 0.50); the sample gets a chalky % and an estimated PNS grade.',
     visual: () => (
       <div className="relative h-full">
         <div className="absolute inset-0 overflow-hidden rounded-2xl">
-          <GrainImage detections={s.detections} seed={s.seed} mode="annotated" />
+          <GrainImage kernels={DEMO_KERNELS} wholeLength={DEMO_WHOLE} seed={s.seed} mode="chalky" />
         </div>
-        {s.factors && (
+        {s.factors && s.chalk && (
           <div className="absolute right-4 bottom-4 left-4 space-y-2 rounded-xl bg-surface/95 p-3 shadow-xl backdrop-blur sm:left-auto sm:w-64">
-            {FACTORS.slice(0, 3).map((f) => (
+            <div className="flex items-baseline justify-between text-[11px]">
+              <span className="font-semibold">Chalky kernels</span>
+              <ChalkPct pct={s.chalk.count_chalky_pct} className="font-geist text-sm" />
+            </div>
+            {FACTORS.slice(1).map((f) => (
               <div key={f} className="grid grid-cols-[72px_1fr_44px] items-center gap-2 text-[11px]">
                 <span>{FACTOR_LABEL[f].replace(' grains', '')}</span>
                 <Progress value={(s.factors![f] / THRESHOLDS.g5[f]) * 100} color={s.limitingFactor === f ? 'var(--gold)' : 'var(--grade-2)'} />
@@ -70,33 +75,35 @@ const STEPS: Step[] = [
   {
     n: '03',
     label: 'Review',
-    title: 'People stay in the loop',
+    title: 'Results you can check',
     icon: ClipboardCheck,
-    body: 'Results land in the dashboard. Analysts review low-confidence kernels and correct labels — and every correction becomes training data for the next model.',
+    body: 'Results land in the dashboard: chalky %, mean R_chalk and the borderline kernels near the cut-off, with every kernel exportable for analysis and comparison against human evaluators.',
     visual: () => {
-      const low = [...s.detections].sort((a, b) => a.confidence - b.confidence).slice(0, 3)
+      const low = DEMO_KERNELS.filter((k) => isBorderline(k.r_chalk))
+        .concat(DEMO_KERNELS.filter((k) => (k.r_chalk ?? 0) > 0.6))
+        .slice(0, 3)
       return (
         <div className="flex h-full flex-col justify-center gap-3 rounded-2xl bg-surface p-5 shadow-inner">
           <div className="flex items-center justify-between">
             <span className="eyebrow">Scan result</span>
-            {s.grade && <GradeBadge grade={s.grade} />}
+            {s.grade && <GradeBadge grade={s.grade} est />}
           </div>
-          <div className="eyebrow mt-2">Low-confidence kernels</div>
+          <div className="eyebrow mt-2">Kernels near the {CHALKY_THRESHOLD.toFixed(2)} cut-off</div>
           <div className="grid grid-cols-3 gap-2">
             {low.map((d, i) => (
-              <div key={d.grain} className="overflow-hidden rounded-lg border border-border">
+              <div key={d.kernel} className="overflow-hidden rounded-lg border border-border">
                 <div className="aspect-[2/1]">
-                  <GrainCrop detection={d} seed={s.seed} />
+                  <GrainCrop kernel={d} seed={s.seed} mode="chalky" wholeLength={DEMO_WHOLE} />
                 </div>
                 <div className="flex items-center justify-between px-2 py-1.5 text-[10px]">
-                  <span>{d.label}</span>
-                  <span className={cn('rounded px-1', i === 0 ? 'bg-primary text-primary-fg' : 'bg-muted')}>{i === 0 ? 'fixed' : `${Math.round(d.confidence * 100)}%`}</span>
+                  <span>{(d.r_chalk ?? 0) >= CHALKY_THRESHOLD ? 'chalky' : 'clear'}</span>
+                  <span className={cn('rounded px-1 font-geist tabular-nums', i === 0 ? 'bg-primary text-primary-fg' : 'bg-muted')}>R {(d.r_chalk ?? 0).toFixed(2)}</span>
                 </div>
               </div>
             ))}
           </div>
           <div className="mt-2 flex items-center gap-2 rounded-lg bg-primary/10 px-3 py-2 text-[11px] text-primary">
-            <ClipboardCheck className="size-3.5" /> Correction saved · grade recalculated · added to training set
+            <ClipboardCheck className="size-3.5" /> Per-kernel JSON / CSV export · threshold sweep 0.40–0.60
           </div>
         </div>
       )

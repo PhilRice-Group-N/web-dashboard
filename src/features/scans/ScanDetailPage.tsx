@@ -1,20 +1,36 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams } from '@tanstack/react-router'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ChevronDown, Save, X } from 'lucide-react'
-import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis } from 'recharts'
-import { getScan, saveCorrections } from '@/api'
-import type { GrainLabel, Scan } from '@/api/types'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowLeft, ChevronDown, Download, Info } from 'lucide-react'
+import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { getScan } from '@/api'
+import type { Kernel, Scan } from '@/api/types'
 import { PageBody, Topbar } from '@/components/layout/AppShell'
 import { GrainCrop, GrainImage, type ImageMode } from '@/components/GrainImage'
-import { GradeBadge, GradeLadder, PendingGrade } from '@/components/grade'
+import { ChalkPct, GradeBadge, GradeLadder, LABEL_COLOR, PendingGrade } from '@/components/grade'
 import { Button } from '@/components/ui/button'
 import { Badge, Card, CardHeader, ErrorState, Skeleton, Tabs } from '@/components/ui/primitives'
 import { FACTORS, FACTOR_LABEL, GRADE_LABEL, THRESHOLDS, gradeForFactor, nextBetterGrade, type Factor } from '@/lib/grading'
-import { cn, fmtFull, shortId } from '@/lib/utils'
+import {
+  BROKEN_LENGTH_RATIO,
+  brokenCutoff,
+  CHALKY_THRESHOLD,
+  METHOD,
+  MODEL_CONFIG,
+  SWEEP_MAX,
+  SWEEP_MIN,
+  SWEEP_STEP,
+  chalkiness,
+  isBorderline,
+  isBroken,
+  kernelLabel,
+  rChalkColor,
+  registrationQuality,
+  sweep,
+  wholeKernelLength,
+} from '@/lib/chalkiness'
+import { cn, downloadFile, shortId, toCsv } from '@/lib/utils'
 import { chartTooltip } from '@/features/analytics/chartTheme'
-
-const LABELS: GrainLabel[] = ['clear', 'broken', 'chalky', 'brewers', 'discolored', 'red']
 
 export default function ScanDetailPage() {
   const { scanId } = useParams({ from: '/app/scans/$scanId' })
@@ -31,11 +47,14 @@ export default function ScanDetailPage() {
             </p>
             <h2 className="font-serif text-2xl sm:text-3xl">Scan detail</h2>
           </div>
-          <Button asChild variant="outline" size="sm">
-            <Link to="/results" search={{ tab: 'all' }}>
-              <ArrowLeft /> Back to results
-            </Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {scan?.chalk && <ExportKernels scan={scan} />}
+            <Button asChild variant="outline" size="sm">
+              <Link to="/results" search={{ tab: 'all' }}>
+                <ArrowLeft /> Back to results
+              </Link>
+            </Button>
+          </div>
         </div>
         {isLoading ? (
           <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
@@ -52,275 +71,435 @@ export default function ScanDetailPage() {
   )
 }
 
+/** Per-kernel export for the weight-estimation work and offline analysis (concept proposal: JSON/CSV per kernel). */
+function ExportKernels({ scan }: { scan: Scan }) {
+  const whole = wholeKernelLength(scan.kernels)
+  const rows = scan.kernels.map((k) => ({
+    run_id: scan.id,
+    kernel: k.kernel,
+    pair: k.pair,
+    class: k.cls,
+    label: kernelLabel(k, whole),
+    confidence: k.confidence,
+    r_chalk: k.r_chalk ?? '',
+    chalky: k.r_chalk != null && k.r_chalk >= CHALKY_THRESHOLD,
+    length_mm: k.length_mm,
+    width_mm: k.width_mm,
+    est_broken: isBroken(k, whole),
+    bbox_x: k.x,
+    bbox_y: k.y,
+    bbox_w: k.w,
+    bbox_h: k.h,
+  }))
+  const base = `kernels-${scan.id.slice(0, 8)}`
+  return (
+    <>
+      <Button variant="outline" size="sm" onClick={() => downloadFile(`${base}.csv`, toCsv(rows))}>
+        <Download /> Kernels CSV
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() =>
+          downloadFile(
+            `${base}.json`,
+            JSON.stringify({ run_id: scan.id, model: scan.model, threshold: CHALKY_THRESHOLD, summary: scan.chalk, kernels: rows }, null, 2),
+            'application/json',
+          )
+        }
+      >
+        <Download /> JSON
+      </Button>
+    </>
+  )
+}
+
 function ScanDetail({ scan }: { scan: Scan }) {
-  const qc = useQueryClient()
-  const [mode, setMode] = useState<ImageMode>('annotated')
-  const [batch, setBatch] = useState(0)
-  const [pending, setPending] = useState<Record<number, GrainLabel>>({})
+  const [mode, setMode] = useState<ImageMode>('chalky')
+  const [pair, setPair] = useState(0)
+  const [threshold, setThreshold] = useState(CHALKY_THRESHOLD)
+  const [selected, setSelected] = useState<number | null>(null)
 
-  const onSaved = (s: Scan) => {
-    qc.setQueryData(['scan', s.id], s)
-    qc.invalidateQueries({ queryKey: ['scans'] })
-    qc.invalidateQueries({ queryKey: ['results-summary'] })
-  }
-  const save = useMutation({
-    mutationFn: () =>
-      saveCorrections(
-        scan.id,
-        Object.entries(pending).map(([g, to]) => ({ grain: +g, to })),
-      ),
-    onSuccess: (s) => {
-      setPending({})
-      onSaved(s)
-    },
-  })
-
-  const selectGrain = (grain: number) => {
-    const det = scan.detections.find((d) => d.grain === grain)
-    if (!det || !scan.factors) return
-    setPending((p) => (grain in p ? p : { ...p, [grain]: det.label === 'clear' ? 'chalky' : 'clear' }))
+  const whole = useMemo(() => wholeKernelLength(scan.kernels), [scan.kernels])
+  const pairKernels = useMemo(() => scan.kernels.filter((k) => k.pair === pair), [scan.kernels, pair])
+  const borderline = useMemo(
+    () =>
+      scan.kernels
+        .filter((k) => isBorderline(k.r_chalk))
+        .sort((a, b) => Math.abs(a.r_chalk! - CHALKY_THRESHOLD) - Math.abs(b.r_chalk! - CHALKY_THRESHOLD))
+        .slice(0, 8),
+    [scan.kernels],
+  )
+  const selectedKernel = selected != null ? scan.kernels.find((k) => k.kernel === selected) : undefined
+  const select = (k: Kernel) => {
+    setPair(k.pair)
+    setSelected(k.kernel)
   }
 
-  const lowConfidence = useMemo(() => [...scan.detections].sort((a, b) => a.confidence - b.confidence).slice(0, 4), [scan.detections])
-  const sizeBins = useMemo(() => {
-    const bins = Array.from({ length: 8 }, (_, i) => ({ bin: `${(3 + i * 0.5).toFixed(1)}–${(3.5 + i * 0.5).toFixed(1)}`, count: 0 }))
-    for (const d of scan.detections) {
-      const i = Math.min(7, Math.max(0, Math.floor((d.lengthMm - 3) / 0.5)))
-      bins[i]!.count++
-    }
-    return bins
-  }, [scan.detections])
-
-  const pendingCount = Object.keys(pending).length
+  if (!scan.chalk) {
+    return (
+      <Card className="flex aspect-[16/7] items-center justify-center bg-forest p-6 text-center text-sm text-forest-fg/80">
+        {scan.status === 'failed' ? 'This run failed — no images or results are available.' : <PendingGrade status={scan.status} />}
+      </Card>
+    )
+  }
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr] lg:items-start">
-      {/* Left column */}
-      <div className="space-y-4">
+      {/* Left column (min-w-0 so the pair strip scrolls instead of widening the grid) */}
+      <div className="min-w-0 space-y-4">
         <Card className="p-3">
           <Tabs
             value={mode}
             onChange={setMode}
             className="mb-3 rounded-lg bg-surface-2 p-1"
             items={[
-              { value: 'annotated', label: 'Annotated' },
-              { value: 'raw', label: 'Raw' },
-              { value: 'ir', label: 'IR' },
-              { value: 'annotatedIr', label: 'Annotated IR' },
+              { value: 'chalky', label: 'Chalky regions' },
+              { value: 'outlines', label: 'Grain outlines' },
+              { value: 'rgb', label: 'RGB' },
+              { value: 'nir', label: 'NIR' },
             ]}
           />
           <div className="aspect-square overflow-hidden rounded-lg bg-forest">
-            {scan.detections.length ? (
-              <GrainImage
-                detections={scan.detections}
-                seed={scan.seed + batch}
-                mode={mode}
-                selected={Number(Object.keys(pending).at(-1)) || null}
-                onSelect={scan.factors ? selectGrain : undefined}
-              />
-            ) : (
-              <div className="flex h-full items-center justify-center text-sm text-forest-fg/70">
-                {scan.status === 'failed' ? 'Capture failed — no image available' : 'Image not processed yet'}
-              </div>
-            )}
+            <GrainImage kernels={pairKernels} seed={scan.seed + pair} mode={mode} threshold={threshold} wholeLength={whole} selected={selected} onSelect={setSelected} />
           </div>
-          {mode.startsWith('annotated') && scan.factors && <p className="mt-2 text-[11px] text-fg-muted">Tip: tap a bounding box to reclassify that grain.</p>}
+          <ImageLegend mode={mode} />
           <div className="scrollbar-none mt-3 flex gap-2 overflow-x-auto">
-            {Array.from({ length: scan.batches }, (_, i) => (
+            {Array.from({ length: scan.pairs }, (_, i) => (
               <button
                 key={i}
                 type="button"
-                onClick={() => setBatch(i)}
-                className={cn('w-24 shrink-0 overflow-hidden rounded-md border-2 text-left', batch === i ? 'border-gold' : 'border-transparent opacity-80')}
-                aria-label={`Batch ${i + 1}`}
+                onClick={() => setPair(i)}
+                className={cn('w-24 shrink-0 overflow-hidden rounded-md border-2 text-left', pair === i ? 'border-gold' : 'border-transparent opacity-80')}
+                aria-label={`Image pair ${i + 1}`}
+                aria-pressed={pair === i}
               >
                 <div className="aspect-[4/3]">
-                  <GrainImage detections={scan.detections} seed={scan.seed + i} mode={i === 0 ? 'annotated' : 'raw'} light={i > 0} />
+                  <GrainImage kernels={scan.kernels.filter((k) => k.pair === i)} seed={scan.seed + i} mode="rgb" />
                 </div>
-                <div className="bg-forest px-1.5 py-0.5 text-[10px] text-forest-fg">Batch {i + 1}</div>
+                <div className="bg-forest px-1.5 py-0.5 text-[10px] text-forest-fg">Pair {i + 1}</div>
               </button>
             ))}
           </div>
         </Card>
 
-        {lowConfidence.length > 0 && (
+        <ThresholdSweep scan={scan} threshold={threshold} onChange={setThreshold} />
+
+        {borderline.length > 0 && (
           <Card>
             <CardHeader
-              title={<span className="font-sans text-sm font-semibold">Low-confidence grains</span>}
-              actions={<Badge tone="gold">{lowConfidence.length} grains</Badge>}
+              title={<span className="font-sans text-sm font-semibold">Borderline kernels</span>}
+              subtitle={`R_chalk between ${SWEEP_MIN.toFixed(2)} and ${SWEEP_MAX.toFixed(2)} — closest to the cut-off first`}
+              actions={<Badge tone="gold">{scan.chalk.borderline_count} kernels</Badge>}
               className="pb-2"
             />
             <div className="grid grid-cols-2 gap-3 px-4 pb-4 sm:grid-cols-4">
-              {lowConfidence.map((d) => (
-                <div key={d.grain}>
-                  <div className="relative aspect-[2/1] overflow-hidden rounded-md">
-                    <GrainCrop detection={d} seed={scan.seed} />
-                    <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1 text-[10px] text-white">
-                      <span className="text-gold">{d.label}</span> {Math.round(d.confidence * 100)}%
-                    </span>
+              {borderline.map((k) => (
+                <button key={k.kernel} type="button" onClick={() => select(k)} className="text-left" aria-label={`Show kernel ${k.kernel}`}>
+                  <div className={cn('relative aspect-[2/1] overflow-hidden rounded-md ring-2', selected === k.kernel ? 'ring-gold' : 'ring-transparent')}>
+                    <GrainCrop kernel={k} seed={scan.seed} mode="chalky" wholeLength={whole} />
+                    <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1 font-geist text-[10px] text-white tabular-nums">R {k.r_chalk!.toFixed(2)}</span>
                   </div>
                   <div className="mt-1 flex items-center justify-between text-[11px] text-fg-muted">
-                    Grain #{d.grain}
-                    {scan.factors && (
-                      <button type="button" className="rounded bg-muted px-1.5 py-0.5 font-medium text-fg" onClick={() => selectGrain(d.grain)}>
-                        Review
-                      </button>
-                    )}
+                    Kernel #{k.kernel}
+                    <span className={k.r_chalk! >= CHALKY_THRESHOLD ? 'font-medium text-fg' : ''}>{k.r_chalk! >= CHALKY_THRESHOLD ? 'chalky' : 'not chalky'}</span>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           </Card>
         )}
 
-        {scan.detections.length > 0 && (
-          <Card>
-            <CardHeader
-              title={<span className="font-sans text-sm font-semibold">Grain size distribution</span>}
-              actions={<Badge tone="outline">length (mm)</Badge>}
-              className="pb-0"
-            />
-            <div className="h-48 px-2 pb-3">
-              <ResponsiveContainer>
-                <BarChart data={sizeBins} margin={{ top: 16, right: 8, left: 8, bottom: 0 }}>
-                  <XAxis dataKey="bin" tick={{ fontSize: 10, fill: 'var(--fg-muted)' }} axisLine={false} tickLine={false} interval={0} />
-                  <Tooltip {...chartTooltip} cursor={{ fill: 'var(--muted)' }} />
-                  <Bar dataKey="count" name="Grains" radius={[3, 3, 0, 0]}>
-                    {sizeBins.map((b, i) => (
-                      <Cell key={b.bin} fill={i === 7 ? 'var(--gold)' : i >= 2 && i <= 4 ? 'var(--primary)' : 'var(--grade-2)'} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </Card>
-        )}
+        <SizeDistribution kernels={scan.kernels} whole={whole} />
       </div>
 
       {/* Right column */}
-      <div className="space-y-4">
-        <Card className="p-4 sm:p-5">
-          {/* No manual grade override: grades only change through grain corrections, which become training labels for the model. */}
-          <h3 className="font-serif text-4xl">{scan.grade ? GRADE_LABEL[scan.grade] : <PendingGrade status={scan.status} />}</h3>
-          <p className="mt-2 text-xs text-fg-muted">
-            Limiting factor: <b className="text-fg">{scan.limitingFactor ?? '—'}</b> · Total grains: <b className="text-fg">{scan.totalGrains}</b> · Size:{' '}
-            <b className="text-fg">{scan.sizeClass}</b> · Estimate: <b className="text-fg">{scan.estimate}</b>
-          </p>
-          <div className="eyebrow mt-5 mb-2">PNS grade ladder</div>
-          <GradeLadder current={scan.grade} />
-          {scan.factors && (
-            <>
-              <div className="eyebrow mt-5 mb-2">Factor breakdown</div>
-              <div className="space-y-2">
-                {FACTORS.map((f) => (
-                  <FactorRow key={f} factor={f} value={scan.factors![f]} limiting={scan.limitingFactor === f} />
-                ))}
-              </div>
-            </>
-          )}
-        </Card>
-
+      <div className="min-w-0 space-y-4">
+        <ChalkinessCard scan={scan} />
+        {selectedKernel && <KernelCard kernel={selectedKernel} whole={whole} onClose={() => setSelected(null)} />}
+        <RunCard scan={scan} />
+        <EstimatedGradeCard scan={scan} />
         <ThresholdsTable scan={scan} />
-
-        {scan.grade && (
-          <p className="flex items-center gap-2 text-xs text-fg-muted">
-            Assigned grade: <GradeBadge grade={scan.grade} />
-          </p>
-        )}
-
-        {scan.factors && (
-          <Card>
-            <CardHeader
-              title={<span className="font-sans text-sm font-semibold">Grain corrections</span>}
-              actions={<Badge tone="green">{pendingCount} pending</Badge>}
-              className="pb-3"
-            />
-            <div className="space-y-2 px-4 pb-4">
-              {pendingCount === 0 && (
-                <p className="rounded-md bg-surface-2 p-3 text-xs text-fg-muted">
-                  No pending corrections. Click a bounding box in the Annotated view, or “Review” on a low-confidence grain.
-                </p>
-              )}
-              {Object.entries(pending).map(([g, to]) => {
-                const det = scan.detections.find((d) => d.grain === +g)!
-                return (
-                  <div key={g} className="flex flex-wrap items-center gap-3 rounded-lg bg-primary p-3 text-primary-fg">
-                    <span className="rounded bg-black/20 px-1.5 py-0.5 text-[10px]">#{g}</span>
-                    <div className="min-w-0 flex-1 text-xs">
-                      <div className="font-semibold">Grain #{g}</div>
-                      <div className="opacity-80">current: {det.label}</div>
-                    </div>
-                    <label className="flex items-center gap-2 rounded-md bg-surface px-2 text-[11px] text-fg">
-                      Reclassify to:
-                      <select
-                        value={to}
-                        onChange={(e) => setPending((p) => ({ ...p, [g]: e.target.value as GrainLabel }))}
-                        className="h-8 bg-transparent font-semibold outline-none"
-                        aria-label={`Reclassify grain ${g}`}
-                      >
-                        {LABELS.map((l) => (
-                          <option key={l} value={l}>
-                            {l}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <button
-                      type="button"
-                      aria-label="Remove correction"
-                      onClick={() =>
-                        setPending((p) => {
-                          const n = { ...p }
-                          delete n[+g]
-                          return n
-                        })
-                      }
-                      className="opacity-70 hover:opacity-100"
-                    >
-                      <X className="size-4" />
-                    </button>
-                  </div>
-                )
-              })}
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Button size="sm" disabled={!pendingCount || save.isPending} onClick={() => save.mutate()}>
-                  <Save /> {save.isPending ? 'Saving…' : `Save ${pendingCount} correction(s)`}
-                </Button>
-                <span className="text-[11px] text-fg-muted">Grade is recalculated after saving.</span>
-              </div>
-            </div>
-          </Card>
-        )}
-
-        <Card>
-          <CardHeader
-            title={<span className="font-sans text-sm font-semibold">Correction history</span>}
-            actions={<span className="text-xs text-fg-muted">{scan.corrections.length} entries</span>}
-            className="pb-3"
-          />
-          <ol className="space-y-3 px-4 pb-4">
-            {scan.corrections.length === 0 && <li className="text-xs text-fg-muted">No corrections yet.</li>}
-            {scan.corrections.map((c) => (
-              <li key={c.id} className="flex gap-3">
-                <span className="mt-1.5 size-2 shrink-0 rounded-full bg-gold" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap justify-between gap-2 text-xs">
-                    <span className="font-semibold">Grain reclassification</span>
-                    <span className="text-fg-muted">{fmtFull(c.at)}</span>
-                  </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-fg-muted">
-                    Grain #{c.grain}
-                    <Badge tone="outline">{c.from}</Badge>→<Badge tone="gold">{c.to}</Badge>
-                    <Badge tone="outline">before: {GRADE_LABEL[c.gradeBefore]}</Badge>→<Badge tone="outline">after: {GRADE_LABEL[c.gradeAfter]}</Badge>
-                    <span>by {c.by}</span>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </Card>
       </div>
     </div>
+  )
+}
+
+function ImageLegend({ mode }: { mode: ImageMode }) {
+  const items: [string, string][] =
+    mode === 'chalky'
+      ? [
+          [rChalkColor(0.1), `R_chalk < ${SWEEP_MIN.toFixed(2)}`],
+          [rChalkColor(0.5), `borderline ${SWEEP_MIN.toFixed(2)}–${SWEEP_MAX.toFixed(2)} (dashed)`],
+          [rChalkColor(0.8), `> ${SWEEP_MAX.toFixed(2)}`],
+        ]
+      : mode === 'outlines'
+        ? (['clear', 'chalky', 'broken', 'discolored', 'red', 'paddy', 'foreign'] as const).map((l) => [LABEL_COLOR[l], l])
+        : []
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-fg-muted">
+      {items.map(([c, l]) => (
+        <span key={l} className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-full" style={{ background: c }} />
+          {l}
+        </span>
+      ))}
+      <span className="ml-auto">Tap a kernel to inspect it.</span>
+    </div>
+  )
+}
+
+function ChalkinessCard({ scan }: { scan: Scan }) {
+  const c = scan.chalk
+  if (!c) return null
+  return (
+    <Card className="p-4 sm:p-5">
+      <div className="eyebrow mb-1">Chalkiness · threshold {CHALKY_THRESHOLD.toFixed(2)}</div>
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+        <div>
+          <ChalkPct pct={c.count_chalky_pct} className="font-serif text-5xl font-normal" />
+          <div className="text-xs text-fg-muted">chalky kernels (by count)</div>
+        </div>
+        <div>
+          <div className="font-serif text-3xl tabular-nums">{c.mean_r_chalk.toFixed(3)}</div>
+          <div className="text-xs text-fg-muted">mean R_chalk</div>
+        </div>
+      </div>
+      <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
+        {[
+          ['Chalky', `${c.chalky_count}`],
+          ['Rice kernels', `${c.kernel_count}`],
+          ['Borderline', `${c.borderline_count}`],
+        ].map(([k, v]) => (
+          <div key={k} className="rounded-lg bg-surface-2 px-2 py-2">
+            <dd className="font-geist text-lg font-semibold tabular-nums">{v}</dd>
+            <dt className="text-[11px] text-fg-muted">{k}</dt>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 text-[11px] leading-relaxed text-fg-muted">
+        R_chalk = chalky area ÷ kernel area. A kernel counts as chalky at R_chalk ≥ {CHALKY_THRESHOLD.toFixed(2)}. Paddy and foreign matter are excluded.
+      </p>
+    </Card>
+  )
+}
+
+function ThresholdSweep({ scan, threshold, onChange }: { scan: Scan; threshold: number; onChange: (t: number) => void }) {
+  const data = useMemo(() => sweep(scan.kernels), [scan.kernels])
+  const at = useMemo(() => chalkiness(scan.kernels, threshold), [scan.kernels, threshold])
+  const reported = scan.chalk?.count_chalky_pct ?? 0
+  return (
+    <Card>
+      <CardHeader
+        title={<span className="font-sans text-sm font-semibold">Threshold sensitivity</span>}
+        subtitle="How the chalky share changes as the R_chalk cut-off moves. Reported results always use 0.50."
+        className="pb-2"
+      />
+      <div className="px-4 pb-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <input
+            type="range"
+            min={SWEEP_MIN}
+            max={SWEEP_MAX}
+            step={SWEEP_STEP}
+            value={threshold}
+            onChange={(e) => onChange(+e.target.value)}
+            className="min-w-40 flex-1 accent-[var(--primary)]"
+            aria-label="Chalky threshold"
+          />
+          <span className="font-geist text-sm font-semibold tabular-nums">{threshold.toFixed(2)}</span>
+          {threshold !== CHALKY_THRESHOLD && (
+            <Button size="sm" variant="ghost" onClick={() => onChange(CHALKY_THRESHOLD)}>
+              Reset
+            </Button>
+          )}
+        </div>
+        <p className="mt-1 text-xs text-fg-muted">
+          At {threshold.toFixed(2)}: <ChalkPct pct={at.count_chalky_pct} /> chalky ({at.chalky_count} kernels)
+          {threshold !== CHALKY_THRESHOLD && (
+            <>
+              {' '}
+              ·{' '}
+              <b className="text-fg tabular-nums">
+                {at.count_chalky_pct - reported >= 0 ? '+' : ''}
+                {(at.count_chalky_pct - reported).toFixed(1)} pts
+              </b>{' '}
+              vs reported
+            </>
+          )}
+        </p>
+        <div className="mt-2 h-40">
+          <ResponsiveContainer>
+            <LineChart data={data} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+              <CartesianGrid stroke="var(--border)" vertical={false} />
+              <XAxis
+                dataKey="threshold"
+                type="number"
+                domain={[SWEEP_MIN, SWEEP_MAX]}
+                tick={{ fontSize: 10, fill: 'var(--fg-muted)' }}
+                tickCount={5}
+                axisLine={false}
+                tickLine={false}
+              />
+              <YAxis tick={{ fontSize: 10, fill: 'var(--fg-muted)' }} axisLine={false} tickLine={false} unit="%" />
+              <Tooltip {...chartTooltip} formatter={(v) => [`${Number(v).toFixed(1)}%`, 'Chalky']} labelFormatter={(l) => `Threshold ${Number(l).toFixed(2)}`} />
+              <ReferenceLine x={CHALKY_THRESHOLD} stroke="var(--fg-muted)" strokeDasharray="4 4" />
+              <ReferenceLine x={threshold} stroke="var(--gold)" />
+              <Line type="stepAfter" dataKey="count_chalky_pct" stroke="var(--primary)" strokeWidth={2} dot={false} isAnimationActive={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+    </Card>
+  )
+}
+
+function SizeDistribution({ kernels, whole }: { kernels: Kernel[]; whole: number }) {
+  const cutoff = brokenCutoff(whole)
+  const bins = useMemo(() => {
+    const out = Array.from({ length: 10 }, (_, i) => ({ from: 1.4 + i * 0.6, bin: `${(1.4 + i * 0.6).toFixed(1)}`, count: 0 }))
+    for (const k of kernels) {
+      if (k.cls === 'paddy' || k.cls === 'foreign') continue
+      const i = Math.min(9, Math.max(0, Math.floor((k.length_mm - 1.4) / 0.6)))
+      out[i]!.count++
+    }
+    return out
+  }, [kernels])
+  return (
+    <Card>
+      <CardHeader
+        title={<span className="font-sans text-sm font-semibold">Kernel length</span>}
+        subtitle={`Kernels shorter than ${cutoff.toFixed(1)} mm (${Math.round(BROKEN_LENGTH_RATIO * 100)}% of whole-kernel length) are estimated as broken`}
+        actions={<Badge tone="outline">mm</Badge>}
+        className="pb-0"
+      />
+      <div className="h-48 px-2 pb-3">
+        <ResponsiveContainer>
+          <BarChart data={bins} margin={{ top: 16, right: 8, left: 8, bottom: 0 }}>
+            <XAxis dataKey="bin" tick={{ fontSize: 10, fill: 'var(--fg-muted)' }} axisLine={false} tickLine={false} interval={0} />
+            <Tooltip {...chartTooltip} cursor={{ fill: 'var(--muted)' }} labelFormatter={(l) => `${l}–${(Number(l) + 0.6).toFixed(1)} mm`} />
+            <Bar dataKey="count" name="Kernels" radius={[3, 3, 0, 0]}>
+              {bins.map((b) => (
+                <Cell key={b.bin} fill={b.from + 0.6 <= cutoff ? LABEL_COLOR.broken : 'var(--primary)'} />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </Card>
+  )
+}
+
+function KernelCard({ kernel: k, whole, onClose }: { kernel: Kernel; whole: number; onClose: () => void }) {
+  const label = kernelLabel(k, whole)
+  return (
+    <Card className="p-4">
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-semibold">Kernel #{k.kernel}</span>
+        <Button size="sm" variant="ghost" onClick={onClose}>
+          Close
+        </Button>
+      </div>
+      <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+        {[
+          [
+            'Shown as',
+            <span className="flex items-center gap-1.5 font-medium capitalize" key="l">
+              <span className="size-2 rounded-full" style={{ background: LABEL_COLOR[label] }} />
+              {label}
+            </span>,
+          ],
+          ['Model class', k.cls === 'rice' ? 'rice (clear/chalky)' : k.cls],
+          ['R_chalk', k.r_chalk != null ? k.r_chalk.toFixed(3) : '—'],
+          ['Confidence', `${Math.round(k.confidence * 100)}%`],
+          ['Length', `${k.length_mm.toFixed(2)} mm`],
+          ['Width', `${k.width_mm.toFixed(2)} mm`],
+          ['Image pair', `${k.pair + 1}`],
+          ['Est. broken', isBroken(k, whole) ? 'yes' : 'no'],
+        ].map(([dt, dd]) => (
+          <div key={String(dt)} className="flex justify-between gap-2 border-b border-border py-1">
+            <dt className="text-fg-muted">{dt}</dt>
+            <dd className="tabular-nums">{dd}</dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
+  )
+}
+
+function RunCard({ scan }: { scan: Scan }) {
+  const quality = scan.registrationPx != null ? registrationQuality(scan.registrationPx) : null
+  return (
+    <Card>
+      <CardHeader title={<span className="font-sans text-sm font-semibold">Run</span>} className="pb-2" />
+      <dl className="divide-y divide-border px-4 pb-3 text-xs">
+        {[
+          [
+            'Model',
+            <span key="m">
+              <b>{scan.model.config}</b> · {MODEL_CONFIG[scan.model.config]}
+            </span>,
+          ],
+          ['Method', METHOD[scan.model.method]],
+          [
+            'Model version',
+            <span key="v" className="font-mono">
+              {scan.model.version}
+            </span>,
+          ],
+          [
+            'RGB–NIR registration',
+            scan.registrationPx != null ? (
+              <span key="r" className="flex items-center gap-2">
+                <span className="tabular-nums">{scan.registrationPx.toFixed(2)} px</span>
+                <Badge tone={quality === 'good' ? 'green' : quality === 'fair' ? 'gold' : 'red'}>{quality}</Badge>
+              </span>
+            ) : (
+              '—'
+            ),
+          ],
+          ['Processing time', scan.processingMs != null ? `${(scan.processingMs / 1000).toFixed(1)} s (${Math.round(scan.processingMs / Math.max(1, scan.pairs))} ms/pair)` : '—'],
+          ['Image pairs', scan.pairs],
+          ['Paddy · foreign matter', `${scan.paddyCount} · ${scan.foreignCount}`],
+          ['Rice variety', scan.variety ?? '—'],
+          ['Operator', scan.operator],
+        ].map(([k, v]) => (
+          <div key={String(k)} className="flex items-center justify-between gap-3 py-2">
+            <dt className="text-fg-muted">{k}</dt>
+            <dd className="text-right font-medium">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
+  )
+}
+
+function EstimatedGradeCard({ scan }: { scan: Scan }) {
+  return (
+    <Card className="p-4 sm:p-5">
+      <div className="eyebrow mb-1">Estimated PNS grade</div>
+      <h3 className="font-serif text-3xl">{scan.grade ? GRADE_LABEL[scan.grade] : '—'}</h3>
+      <p className="mt-1 text-xs text-fg-muted">
+        Limiting factor: <b className="text-fg">{scan.limitingFactor ? FACTOR_LABEL[scan.limitingFactor].toLowerCase() : 'none'}</b>
+      </p>
+      <p className="mt-3 flex gap-2 rounded-md bg-surface-2 p-2.5 text-[11px] leading-relaxed text-fg-muted">
+        <Info className="mt-0.5 size-3.5 shrink-0" />
+        Image-based estimate by kernel count. PNS/BAFS 290:2025 grades by weight, so this is not an official grade. Brewers are not measured; broken kernels are estimated from
+        length.
+      </p>
+      <div className="eyebrow mt-4 mb-2">Grade ladder</div>
+      <GradeLadder current={scan.grade} />
+      {scan.factors && (
+        <>
+          <div className="eyebrow mt-5 mb-2">Factor breakdown</div>
+          <div className="space-y-2">
+            {FACTORS.map((f) => (
+              <FactorRow key={f} factor={f} value={scan.factors![f]} limiting={scan.limitingFactor === f} />
+            ))}
+          </div>
+        </>
+      )}
+    </Card>
   )
 }
 
@@ -340,6 +519,7 @@ function FactorRow({ factor, value, limiting }: { factor: Factor; value: number;
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="flex items-center gap-2 font-semibold">
           {FACTOR_LABEL[factor]}
+          {factor === 'broken' && <span className="text-[10px] font-normal text-fg-muted">(from length)</span>}
           <Badge tone={tone} className="h-5 text-[10px]">
             {within ? 'within Premium' : limiting ? 'limiting factor' : 'above limit'}
           </Badge>
@@ -360,43 +540,32 @@ function FactorRow({ factor, value, limiting }: { factor: Factor; value: number;
         <div className="h-full rounded-full" style={{ width: `${Math.min(100, (value / scaleMax) * 100)}%`, background: barColor }} />
         <span className="absolute top-[-2px] h-2.5 w-px bg-fg/50" style={{ left: `${premiumMark}%` }} />
       </div>
-      <div className="mt-1 flex justify-between text-[10px] text-fg-muted">
-        <span>Premium ≤{THRESHOLDS.premium[factor]}%</span>
-        {g !== 'premium' && g !== 'off' && (
-          <span>
-            {GRADE_LABEL[g]} ≤{THRESHOLDS[g][factor]}%
-          </span>
-        )}
-      </div>
     </div>
   )
 }
 
 function ThresholdsTable({ scan }: { scan: Scan }) {
-  const [open, setOpen] = useState(true)
-  const cols = ['premium', 'g1', 'g2', 'g3'] as const
+  const [open, setOpen] = useState(false)
+  const cols = ['premium', 'g1', 'g2', 'g3', 'g4', 'g5'] as const
   return (
     <Card>
       <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full flex-wrap items-center justify-between gap-2 p-4 text-left" aria-expanded={open}>
-        <span className="font-serif text-base">PNS/BAFS 290:2025 thresholds</span>
+        <span className="font-serif text-base">PNS/BAFS 290:2025 limits</span>
         <span className="flex items-center gap-1.5">
-          <span className="hidden gap-1.5 sm:flex">
-            <GradeBadge grade="premium" />
-            {scan.grade && scan.grade !== 'premium' && <GradeBadge grade={scan.grade} />}
-          </span>
+          {scan.grade && <GradeBadge grade={scan.grade} est className="hidden sm:inline-flex" />}
           <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} />
         </span>
       </button>
       {open && (
         <div className="overflow-x-auto px-4 pb-4">
-          <table className="w-full min-w-[460px] text-xs">
+          <table className="w-full min-w-[520px] text-xs">
             <thead>
               <tr className="eyebrow border-b border-border text-left">
-                <th className="py-2 font-semibold">Parameter</th>
-                <th className="py-2 text-right font-semibold">Your value</th>
+                <th className="py-2 font-semibold">Factor</th>
+                <th className="py-2 text-right font-semibold">This scan</th>
                 {cols.map((c) => (
                   <th key={c} className="py-2 text-right font-semibold">
-                    {c === 'premium' ? 'Premium' : `Grade ${c.slice(1)}`} ≤
+                    {c === 'premium' ? 'Prem.' : `G${c.slice(1)}`} ≤
                   </th>
                 ))}
               </tr>
@@ -423,6 +592,7 @@ function ThresholdsTable({ scan }: { scan: Scan }) {
               })}
             </tbody>
           </table>
+          <p className="mt-2 text-[11px] text-fg-muted">Limits are by weight in the standard; this scan’s values are by kernel count.</p>
         </div>
       )}
     </Card>

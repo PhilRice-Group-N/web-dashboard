@@ -19,7 +19,7 @@ export default function LiveFleet() {
   const { data: devices = [] } = useQuery({ queryKey: ['devices'], queryFn: listDevices, refetchInterval: 15_000 })
   const { data: scans = [] } = useQuery({
     queryKey: ['scans', 'landing-feed'],
-    queryFn: () => listScans({ tab: 'all', search: '', deviceId: 'all', region: 'all' }),
+    queryFn: () => listScans({ tab: 'all', search: '', deviceId: 'all', chalk: 'all', region: 'all' }),
     refetchInterval: 15_000,
   })
 

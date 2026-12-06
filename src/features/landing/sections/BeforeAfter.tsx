@@ -2,14 +2,15 @@ import { useState } from 'react'
 import { ChevronsLeftRight } from 'lucide-react'
 import { GrainImage } from '@/components/GrainImage'
 import { LABEL_COLOR } from '@/components/grade'
-import { DEMO_SAMPLE } from '../hooks'
+import { kernelLabel } from '@/lib/chalkiness'
+import { DEMO_KERNELS, DEMO_SAMPLE, DEMO_WHOLE } from '../hooks'
 import { Section, SectionHead } from '../PublicLayout'
 
 /** Drag (or arrow-key) slider comparing the raw capture with the model's annotated output. */
 export function BeforeAfter() {
   const [pos, setPos] = useState(50)
   const s = DEMO_SAMPLE
-  const labels = [...new Set(s.detections.map((d) => d.label))]
+  const labels = [...new Set(DEMO_KERNELS.map((k) => kernelLabel(k, DEMO_WHOLE)))]
 
   return (
     <Section tone="sand">
@@ -18,7 +19,7 @@ export function BeforeAfter() {
           <SectionHead
             eyebrow="See what the model sees"
             title="Every kernel, accounted for"
-            body="Drag the handle to compare the raw capture with the model’s output. Each kernel gets a label and a confidence score — and low-confidence calls are flagged for a person to review."
+            body="Drag the handle to compare the raw capture with the model’s output. Each kernel is outlined and classed, and rice kernels get a chalky ratio (R_chalk) — the share of the kernel that is chalky."
           />
           <ul className="flex flex-wrap gap-2">
             {labels.map((l) => (
@@ -30,9 +31,9 @@ export function BeforeAfter() {
         </div>
 
         <div className="relative aspect-square w-full overflow-hidden rounded-2xl shadow-[0_24px_50px_-20px_rgba(20,35,26,0.45)] select-none">
-          <GrainImage detections={s.detections} seed={s.seed} mode="annotated" />
+          <GrainImage kernels={DEMO_KERNELS} wholeLength={DEMO_WHOLE} seed={s.seed} mode="outlines" />
           <div className="absolute inset-0" style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }}>
-            <GrainImage detections={s.detections} seed={s.seed} mode="raw" />
+            <GrainImage kernels={DEMO_KERNELS} seed={s.seed} mode="rgb" />
           </div>
           <span className="pointer-events-none absolute top-3 left-3 rounded-full bg-black/55 px-2.5 py-1 text-[10px] font-semibold tracking-wide text-white uppercase">
             Raw capture

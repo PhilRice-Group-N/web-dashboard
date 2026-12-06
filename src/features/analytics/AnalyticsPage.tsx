@@ -43,9 +43,9 @@ export default function AnalyticsPage() {
         data.series.map((p) => ({
           date: p.date,
           samples: p.samples,
-          avg_broken: p.avgBroken,
-          avg_chalky: p.avgChalky,
-          avg_brewers: p.avgBrewers,
+          avg_chalky_pct: p.avgChalkyPct,
+          mean_r_chalk: p.meanRChalk,
+          est_avg_broken: p.avgBroken,
           avg_discolored: p.avgDiscolored,
           avg_red: p.avgRed,
           foreign_matter: p.foreignMatter,
@@ -148,11 +148,7 @@ export default function AnalyticsPage() {
                 </ChartBox>
               </ChartCard>
 
-              <ChartCard
-                title="Factor trends"
-                subtitle="Average broken grains, chalkiness, and brewers — dashed lines show Premium limits"
-                tags={['Avg Broken', 'Avg Chalky', 'Avg Brewers']}
-              >
+              <ChartCard title="Factor trends" subtitle="Average chalky and estimated broken kernels — dashed lines show Premium limits" tags={['Avg Chalky', 'Avg Broken']}>
                 <ChartBox>
                   <LineChart data={data.series} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
                     <CartesianGrid stroke="var(--border)" />
@@ -162,14 +158,13 @@ export default function AnalyticsPage() {
                     <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11 }} />
                     <ReferenceLine y={THRESHOLDS.premium.broken} stroke="var(--grade-premium)" strokeDasharray="4 4" />
                     <ReferenceLine y={THRESHOLDS.premium.chalky} stroke="var(--grade-3)" strokeDasharray="4 4" />
-                    <Line type="monotone" dataKey="avgBroken" name="Avg Broken Grains" stroke="var(--grade-premium)" strokeWidth={2} dot={false} />
-                    <Line type="monotone" dataKey="avgChalky" name="Avg Chalkiness" stroke="var(--grade-3)" strokeWidth={2} dot={false} />
-                    <Line type="monotone" dataKey="avgBrewers" name="Avg Brewers" stroke="var(--grade-2)" strokeWidth={2} dot={false} />
+                    <Line type="monotone" dataKey="avgBroken" name="Avg Est. Broken" stroke="var(--grade-premium)" strokeWidth={2} dot={false} />
+                    <Line type="monotone" dataKey="avgChalkyPct" name="Avg Chalky %" stroke="var(--grade-3)" strokeWidth={2} dot={false} />
                   </LineChart>
                 </ChartBox>
               </ChartCard>
 
-              <ChartCard title="Limiting factor frequency" subtitle="Counts per limiting factor" tags={['Broken', 'Brewers', 'Chalky', 'Discolored', 'Red']}>
+              <ChartCard title="Limiting factor frequency" subtitle="Counts per limiting factor" tags={['Chalky', 'Broken', 'Discolored', 'Red']}>
                 <div className="space-y-4 px-4 pb-5 sm:px-5">
                   {FACTORS.map((fa, i) => (
                     <div key={fa}>

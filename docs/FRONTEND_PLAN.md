@@ -1,6 +1,6 @@
 # Frontend plan — aligning web-dashboard with the backend and the concept proposal
 
-Status: **planned, not started** (2026-12-05).
+Status: Phases 1–2 done (2026-12-06); Phase 3 next.
 
 Sources:
 - ADR-007 frontend–backend alignment (`documentation-and-architecture` PR #15). Frontend review submitted, all gates approved; S-1 pending adviser confirmation.
@@ -32,7 +32,7 @@ Sources:
 6. Profile: `display_name`, email from the Supabase session, role — read-only.
 7. Tests: add Vitest; copy the `m1-identity` fixtures into the repo and test every session state against them.
 
-## Phase 2 — Chalkiness-first results (mock data)
+## Phase 2 — Chalkiness-first results (mock data) — **done, branch `feat/chalkiness-results`**
 
 1. Mock data model uses the backend names: per kernel `r_chalk`, class, length/width, mask; per run `count_chalky_pct`, `mean_r_chalk`, model configuration, processing time, registration residual.
 2. **Results**: summary cards and table lead with chalky % and mean `R_chalk`; small "Est. PNS" badge; chalkiness-range filter.
@@ -41,6 +41,11 @@ Sources:
 5. Remove grain corrections (UI, "Corrected" tab/filter, `src/api` function); scan detail is view-only.
 6. `src/lib/grading.ts`: drop brewers; broken estimated from kernel length; label everything "estimated".
 7. Preview drawer: same order as scan detail.
+
+Notes from implementation:
+- Broken = rice kernel shorter than **50%** of the sample's whole-kernel length (reference: 75th-percentile rice-kernel length). Confirmed by the team 2026-12-06.
+- "Needs attention" = failed runs, chalky ≥ 10%, or RGB–NIR registration residual > 2 px.
+- Landing demos, Docs defect list and the calculator presets were updated at the same time, since they render the same data (no brewers, R_chalk labels).
 
 ## Phase 3 — Remaining pages and public content (mock data)
 
