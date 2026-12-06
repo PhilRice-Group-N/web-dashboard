@@ -443,7 +443,7 @@ function DeviceDetail({ device, onBack }: { device: Device; onBack: () => void }
                       <td className="px-3 py-2.5 text-fg-muted">{s.variety ?? '—'}</td>
                       <td className="px-3 py-2.5">{s.operator}</td>
                       <td className="px-3 py-2.5">{s.chalk ? <ChalkPct pct={s.chalk.count_chalky_pct} /> : '—'}</td>
-                      <td className="px-3 py-2.5">{s.grade ? <GradeBadge grade={s.grade} short /> : '—'}</td>
+                      <td className="px-3 py-2.5">{s.grade ? <GradeBadge grade={s.grade} est short /> : '—'}</td>
                       <td className="px-3 py-2.5 text-fg-muted">{s.status}</td>
                       <td className="px-3 py-2.5">
                         <Link to="/scans/$scanId" params={{ scanId: s.id }} className="font-semibold hover:underline">
