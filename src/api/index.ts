@@ -8,13 +8,13 @@ import { FACTORS, GRADES, gradeSample, type Factor, type Grade } from '@/lib/gra
 import { sleep } from '@/lib/utils'
 import { API_BASE, ApiError } from './http'
 import { useSession } from '@/auth/session'
+import type { AnalyticsFilters, Correction, GrainLabel, HealthResponse, ResultsQuery, Scan, Suggestion, TestGradingInput } from './types'
 
 /** Name used to attribute mock writes (suggestions, test sessions) to the signed-in user. */
 const currentName = () => {
   const s = useSession.getState().state
   return s.status === 'active' ? s.user.displayName : null
 }
-import type { AnalyticsFilters, Correction, GrainLabel, HealthResponse, ResultsQuery, Scan, Suggestion, TestGradingInput } from './types'
 
 export { ApiError, USE_MOCKS } from './http'
 

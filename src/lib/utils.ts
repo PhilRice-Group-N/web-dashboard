@@ -5,6 +5,9 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+/** True for a same-site path like `/results`; rejects `//host` and `/\host`, which browsers treat as other sites. */
+export const isSafeRedirect = (path: string | null | undefined): path is string => !!path && path.startsWith('/') && !path.startsWith('//') && !path.startsWith('/\\')
+
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 const dateTime = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })

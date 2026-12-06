@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { Loader2 } from 'lucide-react'
 import { ensureSession, homeFor, resolveSession } from '@/auth'
+import { isSafeRedirect } from '@/lib/utils'
 import { AuthBrand, AuthLayout } from './AuthLayout'
 
 /** Return point for Google sign-in and email-confirmation links. Supabase finishes the sign-in from the URL; then we route by account status. */
@@ -21,7 +22,7 @@ export default function AuthCallbackPage() {
       if (cancelled) return
       const redirect = new URLSearchParams(location.search).get('redirect')
       if (s.status === 'active') {
-        if (redirect?.startsWith('/')) navigate({ href: redirect })
+        if (isSafeRedirect(redirect)) navigate({ href: redirect })
         else navigate({ to: homeFor(s.user.role) })
       } else if (s.status === 'signed_out') navigate({ to: '/login' })
       else navigate({ to: '/account' })
