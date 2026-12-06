@@ -81,7 +81,7 @@ export const TEAM: Member[] = [
     fullName: 'John Kevin S. Muyco',
     roles: ['Edge Client', 'Backend'],
     blurb: 'Helped build the edge client and the API server.',
-    email: 'johnkevin@gmail.com',
+    email: 'jmuyco454@gmail.com',
     photo: '/team/muyco.jpg',
     focus: '55% 40%',
     parts: { edge: 'builds', api: 'builds' },

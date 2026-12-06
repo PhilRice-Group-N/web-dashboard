@@ -7,7 +7,7 @@ import { METRICS, getAnalytics, getMetricSeries, listDevices } from '@/api'
 import type { AnalyticsFilters } from '@/api/types'
 import { PageBody, Topbar } from '@/components/layout/AppShell'
 import { Button } from '@/components/ui/button'
-import { Badge, Card, CardHeader, Kpi, Progress, Select, Skeleton, Tabs } from '@/components/ui/primitives'
+import { Badge, Card, CardHeader, Kpi, Progress, QueryError, Select, Skeleton, Tabs } from '@/components/ui/primitives'
 import { ChalkPct } from '@/components/grade'
 import { CHALKY_THRESHOLD, METHOD, MODEL_CONFIG, SWEEP_MAX, SWEEP_MIN, rChalkColor } from '@/lib/chalkiness'
 import { Modal } from '@/components/ui/sheet'
@@ -29,7 +29,7 @@ export default function AnalyticsPage() {
   const region = useUi((s) => s.region)
   const { filters, charts, presets, applyPreset, savePreset, deletePreset } = useAnalytics()
   const f: AnalyticsFilters = { ...filters, region }
-  const { data, isLoading } = useQuery({ queryKey: ['analytics', f], queryFn: () => getAnalytics(f), placeholderData: (p) => p })
+  const { data, isLoading, error, refetch } = useQuery({ queryKey: ['analytics', f], queryFn: () => getAnalytics(f), placeholderData: (p) => p })
   const { data: devices } = useQuery({ queryKey: ['devices'], queryFn: listDevices })
 
   const [filterOpen, setFilterOpen] = useState(false)
@@ -137,6 +137,8 @@ export default function AnalyticsPage() {
               <Skeleton key={i} className="h-80" />
             ))}
           </div>
+        ) : error && !data ? (
+          <QueryError error={error} what="analytics" onRetry={() => refetch()} />
         ) : (
           data && (
             <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
@@ -319,7 +321,7 @@ function ChartBox({ children }: { children: React.ReactElement }) {
 
 function CustomChartCard({ chart, filters, onEdit }: { chart: CustomChart; filters: AnalyticsFilters; onEdit: () => void }) {
   const metrics = [chart.primary, ...(chart.secondary ? [chart.secondary] : [])]
-  const { data } = useQuery({
+  const { data, error, refetch } = useQuery({
     queryKey: ['metric-series', filters, metrics, chart.granularity, chart.aggregation],
     queryFn: () => getMetricSeries(filters, metrics, chart.granularity, chart.aggregation),
   })
@@ -335,7 +337,13 @@ function CustomChartCard({ chart, filters, onEdit }: { chart: CustomChart; filte
       }
     >
       <div className="mx-3 mb-4 rounded-lg border border-border bg-surface-2/50 p-2 sm:mx-5">
-        {data ? <CustomChartView data={data} type={chart.type} primary={chart.primary} secondary={chart.secondary} height={260} /> : <Skeleton className="h-64" />}
+        {data ? (
+          <CustomChartView data={data} type={chart.type} primary={chart.primary} secondary={chart.secondary} height={260} />
+        ) : error ? (
+          <QueryError error={error} what="this chart" onRetry={() => refetch()} />
+        ) : (
+          <Skeleton className="h-64" />
+        )}
       </div>
     </ChartCard>
   )

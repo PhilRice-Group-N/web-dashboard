@@ -96,7 +96,7 @@ export async function getResultsSummary(region: string | 'all') {
 export async function getScan(id: string): Promise<Scan> {
   await latency()
   const s = scans.find((x) => x.id === id)
-  if (!s) throw new ApiError('Scan not found')
+  if (!s) throw new ApiError('Scan not found.', 404, 'not_found')
   return structuredClone(s)
 }
 
@@ -287,7 +287,7 @@ export async function createSuggestion(input: { title: string; details: string }
 export async function submitTestGrading(input: TestGradingInput): Promise<Scan> {
   await sleep(1400)
   const usable = input.pairs.filter((p) => p.white && p.ir)
-  if (!usable.length) throw new ApiError('Add at least one complete RGB + NIR image pair.')
+  if (!usable.length) throw new ApiError('Add at least one complete RGB + NIR image pair.', 422, 'validation_error')
   const template = scans.find((s) => s.grade === 'g3') ?? scans.find((s) => s.grade)!
   const kernels = template.kernels.filter((k) => k.pair < usable.length)
   const estimate = estimateGrade(kernels)

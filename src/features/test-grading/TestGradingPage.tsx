@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { describeError } from '@/lib/errors'
 import { ArrowRight, Check, ImageUp, Info, Loader2, Plus, Trash2 } from 'lucide-react'
 import { listDevices, submitTestGrading } from '@/api'
 import { ChalkPct } from '@/components/grade'
@@ -133,7 +134,7 @@ export default function TestGradingPage() {
               </div>
             </Card>
 
-            {submit.isError && <ErrorState title="Submission failed" body={(submit.error as Error).message} />}
+            {submit.isError && <SubmitError error={submit.error} />}
             <Button size="lg" className="w-full" disabled={!sessionDone || !complete || submit.isPending} onClick={() => submit.mutate()}>
               {submit.isPending ? (
                 <>
@@ -253,4 +254,10 @@ function Dropzone({ label, file, onFile }: { label: string; file: File | null; o
       )}
     </div>
   )
+}
+
+function SubmitError({ error }: { error: unknown }) {
+  const info = describeError(error, 'Test Grading')
+  // Validation problems (e.g. a missing NIR image) read better with the server's own message.
+  return <ErrorState title="Submission failed" body={info.requestId ? `${info.body} (Request ID: ${info.requestId})` : info.body} />
 }
