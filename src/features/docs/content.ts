@@ -93,6 +93,18 @@ export const DOCS: DocPage[] = [
         ],
       },
       p('Regions are a filter for results and devices, not a restriction: every role that can see results sees all regions.'),
+      h2('Approving and managing users (admins)'),
+      {
+        t: 'list',
+        items: [
+          'Open Users in the sidebar (under Admin). The number beside it is how many sign-ups are waiting.',
+          'Pending sign-ups lists people who confirmed their email. Choose Approve, check the display name, pick a role and confirm. They can sign in straight away.',
+          'There is no reject button yet. Leave a sign-up you don’t recognise in the list.',
+          'All users lets you rename someone, change their role, or deactivate and reactivate them. Deactivated people see “Account deactivated”; their past results stay.',
+          'You can’t change your own role or deactivate yourself, and GrainVision always keeps at least one active admin.',
+          'If another admin changed the same person a moment earlier, your change is not applied: the list refreshes so you can check and try again.',
+        ],
+      },
     ],
   },
   {

@@ -3,24 +3,25 @@
 Status: Phases 1–3 done (2026-12-06); Phase 4 next.
 
 Sources:
+
 - ADR-007 frontend–backend alignment (`documentation-and-architecture` PR #15). Frontend review submitted, all gates approved; S-1 pending adviser confirmation.
-- The concept proposal: *GrainVision: A Dual-Spectrum RGB-NIR Early-Fusion Framework for Automated Rice Grain Chalkiness Quantification and NCT-Aligned Quality Classification*.
+- The concept proposal: _GrainVision: A Dual-Spectrum RGB-NIR Early-Fusion Framework for Automated Rice Grain Chalkiness Quantification and NCT-Aligned Quality Classification_.
 - The M1 identity contract `shared/contracts/m1-identity` (`GET /v1/auth/me` and fixtures).
 
 ## Decisions this plan follows
 
-| Topic | Decision |
-|---|---|
-| Headline result | **Chalkiness first**: per-kernel `R_chalk = pixels(chalky ∩ grain) / pixels(grain)`; a kernel is chalky at `R_chalk ≥ 0.50`; sample = chalky % by count + mean `R_chalk` |
-| PNS grade | Shown as **"Estimated PNS grade"**, never as an official or weight-based grade |
-| Defects shown | The model's six classes (clear, chalky, discolored, paddy, red, foreign matter) plus **broken**, estimated from kernel length. **Brewers removed** |
-| Grain corrections | Removed (AI runs are immutable) |
-| Suggestions | Kept on mock data; later milestone |
-| Devices | Status (online, last sync) + health (CPU, temperature); no event log or memory |
-| Sign-up | Public sign-up; an admin approves and assigns the role. Pending = `403 account_not_provisioned` |
-| Roles | admin, researcher, operator, evaluator (no superadmin) |
-| Regions | **All Philippine regions**; a filter only, never an access restriction |
-| Google login | Kept; enabled on hosted Supabase only after the approval flow works |
+| Topic             | Decision                                                                                                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Headline result   | **Chalkiness first**: per-kernel `R_chalk = pixels(chalky ∩ grain) / pixels(grain)`; a kernel is chalky at `R_chalk ≥ 0.50`; sample = chalky % by count + mean `R_chalk` |
+| PNS grade         | Shown as **"Estimated PNS grade"**, never as an official or weight-based grade                                                                                           |
+| Defects shown     | The model's six classes (clear, chalky, discolored, paddy, red, foreign matter) plus **broken**, estimated from kernel length. **Brewers removed**                       |
+| Grain corrections | Removed (AI runs are immutable)                                                                                                                                          |
+| Suggestions       | Kept on mock data; later milestone                                                                                                                                       |
+| Devices           | Status (online, last sync) + health (CPU, temperature); no event log or memory                                                                                           |
+| Sign-up           | Public sign-up; an admin approves and assigns the role. Pending = `403 account_not_provisioned`                                                                          |
+| Roles             | admin, researcher, operator, evaluator (no superadmin)                                                                                                                   |
+| Regions           | **All Philippine regions**; a filter only, never an access restriction                                                                                                   |
+| Google login      | Kept; enabled on hosted Supabase only after the approval flow works                                                                                                      |
 
 ## Phase 1 — Login and roles (start first; against the identity fixtures) — **done, branch `feat/auth-roles`**
 
@@ -43,6 +44,7 @@ Sources:
 7. Preview drawer: same order as scan detail.
 
 Notes from implementation:
+
 - Broken = rice kernel shorter than **50%** of the sample's whole-kernel length (reference: 75th-percentile rice-kernel length). Confirmed by the team 2026-12-06.
 - "Needs attention" = failed runs, chalky ≥ 10%, or RGB–NIR registration residual > 2 px.
 - Landing demos, Docs defect list and the calculator presets were updated at the same time, since they render the same data (no brewers, R_chalk labels).
@@ -67,15 +69,23 @@ Notes from implementation:
 - Code splitting: vendor chunks (react, tanstack, radix) cache across updates; the signed-in shell, charts and map load only where used. No chunk over 500 kB.
 - Open contract gaps with the backend are tracked in web-dashboard issue #5.
 
+## Users page (admin) — **done, branch `feat/users-page`**
+
+- Built against api-server `main` (`/v1/users*` merged; `GET /v1/pending-accounts` merged in api-server#37, contract `m1-identity/0.3.0-proposed`).
+- Pending sign-ups: list, Approve (display name + role → `POST /v1/users` Package L link). No deny (ADR7-4 Option A).
+- All users: role/status filters, cursor paging, rename, change role, deactivate/reactivate with `expected_version`.
+- Handles `version_conflict`, `last_admin`, `account_already_exists`, `identity_verification_failed`, `auth_provider_unavailable`; no self role change or self deactivation.
+- All 61 m1-identity fixtures synced; user requests are replayed against them in tests.
+- Next (Jones, web-dashboard #5): FE/QA run of sign-up → pending → approve → access against a local api-server, with a QA report in `documentation-and-architecture/qa/`.
+
 ## Later — depends on backend work
 
-| Work | Waits for |
-|---|---|
-| Admin **Users** page: pending sign-ups (approve + role), all users, deactivate | Gate B: `GET /v1/pending-accounts`, `/v1/users*` (#6) |
-| Results, scan detail, analytics, exports on real data and images | `/v1` run fixtures (#12), then runs/kernels/assets (#15) |
-| Test Grading as a real upload (session → pairs → run) | #9, #11, #13 |
-| Devices on real data | #17, #18 + device-health issue |
-| Evaluator blind tasks; agreement (Cohen's κ, accuracy, sensitivity, specificity, F1) | #22; benchmarks #23 |
+| Work                                                                                 | Waits for                                                |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| Results, scan detail, analytics, exports on real data and images                     | `/v1` run fixtures (#12), then runs/kernels/assets (#15) |
+| Test Grading as a real upload (session → pairs → run)                                | #9, #11, #13                                             |
+| Devices on real data                                                                 | #17, #18 + device-health issue                           |
+| Evaluator blind tasks; agreement (Cohen's κ, accuracy, sensitivity, specificity, F1) | #22; benchmarks #23                                      |
 
 ## Tracking
 

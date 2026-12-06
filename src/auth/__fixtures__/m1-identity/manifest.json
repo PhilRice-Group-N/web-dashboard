@@ -4,7 +4,7 @@
   "files": [
     {
       "path": "README.md",
-      "sha256": "bac1c31768d1aa36f140f5d1617ec0390de6edcbc20c3e923a6e1669c9c244b6"
+      "sha256": "619d9741f0ef889231111bf59141d347621d54aa799db1ffc26575c5e4fc4a0b"
     },
     {
       "path": "fixtures/audit-correlation.json",
@@ -81,6 +81,18 @@
     {
       "path": "fixtures/cors-preflight-disallowed.json",
       "sha256": "c65faead09e681846067b106e2fc9e382e65813385a0435d458138c11e073ee5"
+    },
+    {
+      "path": "fixtures/pending-accounts-200-admin.json",
+      "sha256": "a6e923d4831843e667c4d73a72da8e2d6c14baf7a2702148030d6a82226e9d9e"
+    },
+    {
+      "path": "fixtures/pending-accounts-403-operator.json",
+      "sha256": "f6878ef2fd47da54299cb158bf24eda3d7c165fe9daec25bc92c71d323a587aa"
+    },
+    {
+      "path": "fixtures/pending-accounts-503-provider-unavailable.json",
+      "sha256": "737f42ec0e59ca92c7dbd03b8fbca82c383f2e040594cf3eadd9b2260b704749"
     },
     {
       "path": "fixtures/users-create-422-validation-safe.json",

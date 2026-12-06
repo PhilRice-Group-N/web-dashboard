@@ -1,13 +1,15 @@
-import { BarChart3, ClipboardCheck, ClipboardList, Cpu, Leaf, Lightbulb, type LucideIcon } from 'lucide-react'
+import { BarChart3, ClipboardCheck, ClipboardList, Cpu, Leaf, Lightbulb, UsersRound, type LucideIcon } from 'lucide-react'
 import { canAccess, type Role } from '@/auth'
 
 /** Dashboard navigation. Documentation is linked from the public landing header only. */
 export interface NavItem {
-  to: '/results' | '/devices' | '/analytics' | '/test-grading' | '/suggestions' | '/tasks'
+  to: '/results' | '/devices' | '/analytics' | '/test-grading' | '/suggestions' | '/tasks' | '/users'
   label: string
   icon: LucideIcon
   /** Shown in the phone bottom tab bar */
   mobileTab?: boolean
+  /** Sidebar group; admin tools sit under their own heading. */
+  section?: 'admin'
 }
 
 export const NAV: NavItem[] = [
@@ -17,6 +19,7 @@ export const NAV: NavItem[] = [
   { to: '/test-grading', label: 'Test Grading', icon: ClipboardCheck },
   { to: '/suggestions', label: 'Suggestions', icon: Lightbulb, mobileTab: true },
   { to: '/tasks', label: 'Evaluation tasks', icon: ClipboardList, mobileTab: true },
+  { to: '/users', label: 'Users', icon: UsersRound, section: 'admin' },
 ]
 
 /** Navigation items the role may open (see PAGE_ACCESS in src/auth/roles.ts). */
