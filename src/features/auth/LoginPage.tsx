@@ -8,6 +8,7 @@ import { getMockScenario, MOCK_SCENARIOS, setMockScenario, type MockScenario } f
 import { RiceMacro } from '@/components/illustrations'
 import { Button } from '@/components/ui/button'
 import { FieldError, Input } from '@/components/ui/primitives'
+import { isSafeRedirect } from '@/lib/utils'
 import { AuthBrand, AuthLayout, GoogleButton, OrDivider, PasswordInput, Terms } from './AuthLayout'
 
 const schema = z.object({
@@ -36,7 +37,7 @@ export default function LoginPage() {
       const state = await resolveSession()
       // Client-side navigation (not a full reload) so the view transition plays.
       if (state.status === 'active') {
-        if (redirect?.startsWith('/')) navigate({ href: redirect })
+        if (isSafeRedirect(redirect)) navigate({ href: redirect })
         else navigate({ to: homeFor(state.user.role) })
       } else if (state.status !== 'signed_out') navigate({ to: '/account' })
       else setError('Sign-in did not complete. Please try again.')

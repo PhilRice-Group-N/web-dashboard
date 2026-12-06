@@ -40,7 +40,12 @@ const fetchMe = (p: AuthProvider): Promise<Me> => (p.mockMe ? p.mockMe() : reque
 
 async function check(p: AuthProvider): Promise<SessionState> {
   const token = await p.getAccessToken()
-  if (!token) return { status: 'signed_out', notice: null }
+  if (!token) {
+    // Supabase reports SIGNED_OUT on a later task, which re-runs this check after we already stored
+    // "session expired" or "signed out". Keep that notice instead of clearing it.
+    const cur = useSession.getState().state
+    return { status: 'signed_out', notice: cur.status === 'signed_out' ? cur.notice : null }
+  }
   const email = (await p.getEmail()) ?? ''
 
   const attempt = async (): Promise<SessionState | 'unauthorized'> => {

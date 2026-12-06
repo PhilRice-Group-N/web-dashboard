@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AuthProvider } from './provider'
-import { configureAuth, resolveSession, useSession } from './session'
+import { configureAuth, resolveSession, signOut, useSession } from './session'
 
 /**
  * Drives the real HTTP path (`request('/v1/auth/me')`) with responses taken verbatim from the
@@ -12,7 +12,9 @@ type Fixture = { response: { status: number; headers: Record<string, string>; bo
 const fixture = (name: string) => JSON.parse(readFileSync(join(__dirname, '__fixtures__/m1-identity/fixtures', `${name}.json`), 'utf8')) as Fixture
 const reply = (f: Fixture) => new Response(JSON.stringify(f.response.body), { status: f.response.status, headers: f.response.headers })
 
-function fakeProvider(opts: { token?: string | null; refreshTo?: string | null } = {}) {
+/** `deferEvents` mimics Supabase: auth events reach listeners on a later task (setTimeout), not synchronously. */
+function fakeProvider(opts: { token?: string | null; refreshTo?: string | null; deferEvents?: boolean } = {}) {
+  const listeners = new Set<() => void>()
   const p = {
     kind: 'supabase' as const,
     token: opts.token === undefined ? 'token-1' : opts.token,
@@ -23,11 +25,15 @@ function fakeProvider(opts: { token?: string | null; refreshTo?: string | null }
     signOut: vi.fn(async () => {
       p.signedOut = true
       p.token = null
+      if (opts.deferEvents) listeners.forEach((cb) => setTimeout(cb, 0))
     }),
     getAccessToken: vi.fn(async () => p.token),
     refresh: vi.fn(async () => (opts.refreshTo === undefined ? null : opts.refreshTo)),
     getEmail: vi.fn(async () => 'person@example.invalid'),
-    onChange: () => () => {},
+    onChange: (cb: () => void) => {
+      listeners.add(cb)
+      return () => void listeners.delete(cb)
+    },
   }
   return p satisfies AuthProvider
 }
@@ -95,6 +101,23 @@ describe('session against GET /v1/auth/me fixtures', () => {
       expect(p.signedOut).toBe(true)
     },
   )
+
+  it('"session expired" survives the SIGNED_OUT event Supabase fires after signOut()', async () => {
+    configureAuth(fakeProvider({ refreshTo: null, deferEvents: true }))
+    fetchMock.mockResolvedValueOnce(reply(fixture('auth-me-401-expired')))
+    await resolveSession()
+    await new Promise((r) => setTimeout(r, 10)) // let the deferred event re-run the check
+    expect(useSession.getState().state).toEqual({ status: 'signed_out', notice: 'expired' })
+  })
+
+  it('the "signed out" notice survives the deferred SIGNED_OUT event', async () => {
+    configureAuth(fakeProvider({ deferEvents: true }))
+    fetchMock.mockResolvedValueOnce(reply(fixture('auth-me-200-active')))
+    await resolveSession()
+    await signOut()
+    await new Promise((r) => setTimeout(r, 10))
+    expect(useSession.getState().state).toEqual({ status: 'signed_out', notice: 'signed_out' })
+  })
 
   it('401 then a successful refresh → retries once and stays signed in', async () => {
     const p = fakeProvider({ refreshTo: 'token-2' })

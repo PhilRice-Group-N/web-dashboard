@@ -20,7 +20,11 @@ export function startAuth() {
   started ??= (async () => {
     configureAuth(AUTH_MODE === 'supabase' ? await createSupabaseProvider(url!, key!) : createMockProvider())
     await resolveSession()
-  })()
+  })().catch((e: unknown) => {
+    // e.g. the Supabase chunk failed to load on a bad connection: let the next navigation try again
+    started = null
+    throw e
+  })
   return started
 }
 
