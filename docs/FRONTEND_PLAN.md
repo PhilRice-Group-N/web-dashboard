@@ -1,0 +1,73 @@
+# Frontend plan — aligning web-dashboard with the backend and the concept proposal
+
+Status: **planned, not started** (2026-12-05).
+
+Sources:
+- ADR-007 frontend–backend alignment (`documentation-and-architecture` PR #15). Frontend review submitted, all gates approved; S-1 pending adviser confirmation.
+- The concept proposal: *GrainVision: A Dual-Spectrum RGB-NIR Early-Fusion Framework for Automated Rice Grain Chalkiness Quantification and NCT-Aligned Quality Classification*.
+- The M1 identity contract `shared/contracts/m1-identity` (`GET /v1/auth/me` and fixtures).
+
+## Decisions this plan follows
+
+| Topic | Decision |
+|---|---|
+| Headline result | **Chalkiness first**: per-kernel `R_chalk = pixels(chalky ∩ grain) / pixels(grain)`; a kernel is chalky at `R_chalk ≥ 0.50`; sample = chalky % by count + mean `R_chalk` |
+| PNS grade | Shown as **"Estimated PNS grade"**, never as an official or weight-based grade |
+| Defects shown | The model's six classes (clear, chalky, discolored, paddy, red, foreign matter) plus **broken**, estimated from kernel length. **Brewers removed** |
+| Grain corrections | Removed (AI runs are immutable) |
+| Suggestions | Kept on mock data; later milestone |
+| Devices | Status (online, last sync) + health (CPU, temperature); no event log or memory |
+| Sign-up | Public sign-up; an admin approves and assigns the role. Pending = `403 account_not_provisioned` |
+| Roles | admin, researcher, operator, evaluator (no superadmin) |
+| Regions | **All Philippine regions**; a filter only, never an access restriction |
+| Google login | Kept; enabled on hosted Supabase only after the approval flow works |
+
+## Phase 1 — Login and roles (start first; against the identity fixtures)
+
+1. Auth adapter: **Supabase** (when the project URL + publishable key are available) or **mock** that replays the contract fixtures, with a dev switch for active / pending / inactive / expired / server down.
+2. Session states after `GET /v1/auth/me`: signed out → login; `200` → dashboard; `403 account_not_provisioned` → **Awaiting approval**; `403 account_inactive` → **Account deactivated**; `401` → one silent token refresh, then login with "Session expired"; `503` / network → retry screen.
+3. Login: email/password + Google (OAuth redirect to a new `/auth/callback`).
+4. Register wizard: after sign-up → "Check your email" → Awaiting approval.
+5. Roles: replace `user` / `superadmin`. Sidebar and route access per role (Test Grading: admin, researcher, operator; evaluator: "tasks coming soon" page until #22). Region selector becomes a plain filter.
+6. Profile: `display_name`, email from the Supabase session, role — read-only.
+7. Tests: add Vitest; copy the `m1-identity` fixtures into the repo and test every session state against them.
+
+## Phase 2 — Chalkiness-first results (mock data)
+
+1. Mock data model uses the backend names: per kernel `r_chalk`, class, length/width, mask; per run `count_chalky_pct`, `mean_r_chalk`, model configuration, processing time, registration residual.
+2. **Results**: summary cards and table lead with chalky % and mean `R_chalk`; small "Est. PNS" badge; chalkiness-range filter.
+3. **Scan detail**: chalkiness panel (chalky %, mean `R_chalk`, kernels ≥ 0.50); kernels coloured by `R_chalk`, **borderline 0.40–0.60 highlighted**; **threshold slider 0.40–0.60** (maps to `/v1/runs/{id}/sweep`); views **RGB / NIR / grain outlines / chalky regions**; registration quality and processing time; model configuration (A RGB, B NIR, C dual-branch, D early fusion) and method (end-to-end or two-stage); defect breakdown and Estimated PNS grade below.
+4. **Per-kernel export** (JSON/CSV: dimensions, box, mask reference, chalkiness).
+5. Remove grain corrections (UI, "Corrected" tab/filter, `src/api` function); scan detail is view-only.
+6. `src/lib/grading.ts`: drop brewers; broken estimated from kernel length; label everything "estimated".
+7. Preview drawer: same order as scan detail.
+
+## Phase 3 — Remaining pages and public content (mock data)
+
+1. **Analytics**: chalkiness trend, `R_chalk` distribution, chalkiness by device and cultivar, **model comparison** (A–D, both methods); estimated PNS charts second.
+2. **Devices**: status + health only; map shows **all regions**.
+3. **Suggestions**: labelled "coming later".
+4. **Landing**: hero animation labels show `R_chalk`; grade calculator without brewers and labelled "estimated"; footer wording "Aligned with NCT Chapter XVI and PNS/BAFS 290:2025 — image-based estimate"; stats strip region count.
+5. **About**: prototype parts list per the proposal (slit hopper with vibration levelers, stepper-driven indexed belt conveyor, Pi NoIR camera with 850 nm filter, switched white/NIR LEDs, Raspberry Pi 5 with active cooling and touchscreen, light-tight acrylic enclosure); full names; "Powered by" PhilRice and CIT-U.
+6. **Docs**: chalkiness method, `R_chalk`, threshold, estimate disclaimer.
+
+## Phase 4 — Robustness
+
+- Loading, empty, error, unauthorized and pending states on every page (required by backend #16).
+- Code splitting (map, charts) for faster phone loads.
+
+## Later — depends on backend work
+
+| Work | Waits for |
+|---|---|
+| Admin **Users** page: pending sign-ups (approve + role), all users, deactivate | Gate B: `GET /v1/pending-accounts`, `/v1/users*` (#6) |
+| Results, scan detail, analytics, exports on real data and images | `/v1` run fixtures (#12), then runs/kernels/assets (#15) |
+| Test Grading as a real upload (session → pairs → run) | #9, #11, #13 |
+| Devices on real data | #17, #18 + device-health issue |
+| Evaluator blind tasks; agreement (Cohen's κ, accuracy, sensitivity, specificity, F1) | #22; benchmarks #23 |
+
+## Tracking
+
+- Backend issues to draft: Suggestions; Device health.
+- web-dashboard issues to draft: one per phase above.
+- `main` is protected: work goes through branches and pull requests with one approval.

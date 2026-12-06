@@ -10,7 +10,7 @@ npm install
 npm run dev        # http://localhost:3000
 ```
 
-Log in with **any email** and **any password of 8+ characters** (the demo user is a superadmin, so Test Grading is visible).
+While the backend is in progress, pages run on mock data: log in with **any email** and **any password of 8+ characters** (the demo user is a superadmin, so Test Grading is visible).
 
 | Script | What it does |
 |---|---|
@@ -42,18 +42,30 @@ To test "Add to Home Screen", use `npm run build && npm run preview -- --host`.
 
 ```
 src/
-  api/          ← the ONLY place that talks to the backend (mock data today)
+  api/          ← the ONLY place that talks to the backend (http.ts = client, index.ts = endpoints)
   mocks/        ← seed data (devices, scans, events, suggestions)
   lib/grading.ts← PNS thresholds + "strictest factor prevails" grading rule
-  lib/brand.ts  ← brand name / tagline placeholders
+  lib/brand.ts  ← brand name, tagline, contact email/phone, GitHub link
   styles.css    ← design tokens (colours, fonts, light/dark)
   components/   ← UI primitives, layout (sidebar, top bar, mobile tab bar), grade badges
   features/     ← one folder per page
 ```
 
-## Connecting a real backend
+## Backend (api-server)
 
-Every page calls functions in `src/api/index.ts`. Replace each function body with a `fetch` to the FastAPI service; the function signatures and types in `src/api/types.ts` stay the same, so no page code changes.
+The API is [`PhilRice-Group-N/api-server`](https://github.com/PhilRice-Group-N/api-server) (FastAPI). It is being built in phases; so far only `GET /v1/health` exists, so pages still use mock data.
+
+- Every page calls functions in `src/api/index.ts`; the HTTP client is `src/api/http.ts` (bearer token, backend error envelope → `ApiError`). As endpoints land, replace a function's mock body with a `request()` call — signatures stay the same.
+- Settings (copy `.env.example` to `.env.local` to override):
+
+  | Variable | Default | Meaning |
+  |---|---|---|
+  | `VITE_USE_MOCKS` | `true` | `false` sends pages to the real API |
+  | `VITE_API_BASE_URL` | empty | API origin for deployed builds; empty in dev |
+  | `VITE_API_PROXY_TARGET` | `http://127.0.0.1:8000` | Where the dev server forwards `/v1/*` (no CORS setup needed locally) |
+
+- Run the api-server locally (see its README), then `npm run dev`. The **API** pill in the top bar (dev only) shows Connected / Offline / Degraded, plus **MOCK** while mock data is on.
+- A deployed dashboard's origin must be added to the server's `GV_CORS_ALLOWED_ORIGINS`.
 
 ## Mobile
 
@@ -61,10 +73,16 @@ Every page calls functions in `src/api/index.ts`. Replace each function body wit
 - It is an installable PWA (manifest + service worker + icons).
 - Test Grading's upload boxes can open the phone camera directly.
 
-## Placeholders still to replace
+## Branding and content
 
-- Logo: `public/favicon-light.svg` / `favicon-dark.svg` are used for both the browser-tab icon and the in-app mark, switched with the theme. `public/icon-192.png` / `icon-512.png` (phone home screen) are rendered from the dark SVG — regenerate them if the logo changes. Brand name lives in `src/lib/brand.ts`.
-- Photos in the Figma frames are drawn as SVG illustrations (`src/components/illustrations.tsx`), and scan images are generated (`src/components/GrainImage.tsx`) until the API serves real captures.
-- Team, partner and contact content on the About page.
+- **Logo:** `public/favicon-light.svg` / `favicon-dark.svg` are used for both the browser-tab icon and the in-app mark, switched with the theme. `public/icon-192.png` / `icon-512.png` (phone home screen) are rendered from the dark SVG — regenerate them if the logo changes.
+- **Team:** names, roles, photos and emails live in `src/features/landing/about/team.ts`; photos in `public/team/`, the group photo is `public/team/whole_team.jpg`, the prototype render is `public/about/prototype.jpg`.
+
+### Still to replace
+
+- About page **Collaborators** cards (adviser / collaborator names) — `src/features/landing/AboutPage.tsx`.
+- Contact **phone number** — `src/lib/brand.ts`.
+- **Privacy Policy** and **Terms of Service** footer links (no pages yet).
+- **Scan images** are generated (`src/components/GrainImage.tsx`) until the API serves real captures; illustrations in `src/components/illustrations.tsx` stand in for Figma photos.
 
 Map boundaries: [faeldon/philippines-json-maps](https://github.com/faeldon/philippines-json-maps) (PSA/NAMRIA data), simplified into `src/features/devices/phRegions.ts`.

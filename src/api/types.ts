@@ -119,3 +119,13 @@ export interface TestGradingInput {
   variety: string
   pairs: { white: File | null; ir: File | null }[]
 }
+
+/** GET /v1/health (api-server app/schemas/health.py). 503 with the same body when the database is down. */
+export interface HealthResponse {
+  status: 'ok' | 'degraded'
+  app_version: string
+  database_reachable: boolean
+  alembic_current_revision: string | null
+  alembic_head_revision: string | null
+  alembic_up_to_date: boolean
+}

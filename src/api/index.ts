@@ -1,16 +1,35 @@
 /**
  * API layer. Every page talks to the backend ONLY through these functions.
- * Today they read/write in-memory mock data with simulated latency.
- * When the FastAPI backend exists, replace each body with a `request()` call — signatures stay the same.
+ * Most still read/write in-memory mock data with simulated latency (see `USE_MOCKS` in ./http).
+ * As api-server routes land, replace each body with a `request()` call — signatures stay the same.
  */
 import { deviceEvents, devices, scans, suggestions } from '@/mocks/seed'
 import { FACTORS, GRADES, gradeSample, type Factor, type Grade } from '@/lib/grading'
 import { sleep } from '@/lib/utils'
-import type { AnalyticsFilters, Correction, GrainLabel, ResultsQuery, Scan, Suggestion, TestGradingInput, User } from './types'
+import { API_BASE, ApiError } from './http'
+import type { AnalyticsFilters, Correction, GrainLabel, HealthResponse, ResultsQuery, Scan, Suggestion, TestGradingInput, User } from './types'
+
+export { ApiError, USE_MOCKS } from './http'
 
 const latency = () => sleep(180 + Math.random() * 220)
 
-export class ApiError extends Error {}
+// ---------- Server health (live endpoint) ----------
+
+/**
+ * GET /v1/health. The server answers 503 with the same HealthResponse body when its database is down,
+ * so that case is returned as data (status "degraded") rather than thrown.
+ */
+export async function getHealth(): Promise<HealthResponse> {
+  let res: Response
+  try {
+    res = await fetch(`${API_BASE}/v1/health`, { headers: { Accept: 'application/json' } })
+  } catch {
+    throw new ApiError('Cannot reach the GrainVision server.', 0, 'network_error')
+  }
+  const body = (await res.json().catch(() => null)) as HealthResponse | null
+  if (body && typeof body.database_reachable === 'boolean') return body
+  throw new ApiError(`Health check failed (${res.status}).`, res.status, `http_${res.status}`)
+}
 
 // ---------- Results / scans ----------
 
