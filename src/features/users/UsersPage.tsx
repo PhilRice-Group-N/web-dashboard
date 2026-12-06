@@ -6,7 +6,7 @@ import { PageBody, Topbar } from '@/components/layout/AppShell'
 import { Button } from '@/components/ui/button'
 import { Sheet } from '@/components/ui/sheet'
 import { Badge, Card, EmptyState, FieldError, Input, Label, QueryError, Select, Skeleton, Tabs } from '@/components/ui/primitives'
-import { ROLE_LABEL, ROLES, useCurrentUser, type Role } from '@/auth'
+import { resolveSession, ROLE_LABEL, ROLES, useCurrentUser, type Role } from '@/auth'
 import { ApiError } from '@/api/http'
 import { approveAccount, listPendingAccounts, listUsers, updateUser, userErrorMessage, type Page, type PendingAccount, type UserFilters, type UserRecord } from '@/api/users'
 import { cn, fmtDateTime, initials, timeAgo } from '@/lib/utils'
@@ -396,6 +396,8 @@ function EditUserSheet({ user, isMe, onClose, onNotice }: { user: UserRecord | n
     mutationFn: (patch: Parameters<typeof updateUser>[1]) => updateUser(user!.id, patch),
     onSuccess: (u, patch) => {
       void qc.invalidateQueries({ queryKey: ['users'] })
+      // The sidebar and top bar show the name from /v1/auth/me; re-read it after editing your own account.
+      if (isMe) void resolveSession()
       const what = patch.is_active === false ? 'deactivated' : patch.is_active === true ? 'reactivated' : 'updated'
       onNotice({ tone: 'ok', text: `${u.display_name} was ${what}.` })
       onClose()
@@ -466,6 +468,9 @@ function EditUserSheet({ user, isMe, onClose, onNotice }: { user: UserRecord | n
           </p>
           {isMe ? (
             <p className="mt-2 text-[11px] text-fg-muted">You can’t deactivate your own account.</p>
+          ) : dirty ? (
+            // Deactivating sends only the status, so unsaved name/role edits would be lost.
+            <p className="mt-2 text-[11px] text-fg-muted">Save or undo your name and role changes first.</p>
           ) : !confirmToggle ? (
             <Button size="sm" variant={user.is_active ? 'outline' : 'secondary'} className="mt-3" onClick={() => setConfirmToggle(true)} disabled={save.isPending}>
               {user.is_active ? <UserX /> : <UserCheck />} {user.is_active ? 'Deactivate…' : 'Reactivate…'}

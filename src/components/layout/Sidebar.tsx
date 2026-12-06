@@ -8,7 +8,6 @@ import { BRAND } from '@/lib/brand'
 import { cn, initials } from '@/lib/utils'
 import { LogoMark } from './Logo'
 import { navFor } from './nav'
-import { listPendingAccounts } from '@/api/users'
 
 /** Text that fades/clips away as the sidebar narrows, instead of jumping. */
 function Fade({ hidden, children, className }: { hidden: boolean; children: React.ReactNode; className?: string }) {
@@ -35,7 +34,12 @@ export function SidebarContent({ variant, collapsed = false, onToggle }: { varia
   const seesDevices = !!user && canAccess(user.role, '/devices')
   const isAdmin = !!user && canAccess(user.role, '/users')
   // Pending sign-ups badge for admins. The list itself caps at 100; the badge only needs "how many on page 1".
-  const { data: pending } = useQuery({ queryKey: ['pending-accounts', 'badge'], queryFn: () => listPendingAccounts(null, 100), enabled: isAdmin, refetchInterval: 60_000 })
+  const { data: pending } = useQuery({
+    queryKey: ['pending-accounts', 'badge'],
+    queryFn: () => import('@/api/users').then((m) => m.listPendingAccounts(null, 100)),
+    enabled: isAdmin,
+    refetchInterval: 60_000,
+  })
   const pendingCount = pending ? pending.items.length : 0
   const pendingLabel = pending?.next_after ? `${pendingCount}+` : String(pendingCount)
   const { data: devices } = useQuery({ queryKey: ['devices'], queryFn: listDevices, enabled: seesDevices })

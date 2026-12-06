@@ -3,6 +3,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from './http'
 import { mock, userErrorMessage } from './users'
+import { useSession } from '@/auth/session'
+
+/** The demo admin signs in with the fixture identity id (auth-me-200-active → users-get-200-admin). */
+const usersGetFixtureId = () => (fixture('users-get-200-admin').response.body as { id: string }).id
 
 const FIX = join(__dirname, '..', 'auth', '__fixtures__', 'm1-identity', 'fixtures')
 type Fixture = { request: { method: string; path: string; body: unknown }; response: { status: number; headers: Record<string, string>; body: unknown } }
@@ -73,6 +77,38 @@ describe('mock user store (same rules as api-server)', () => {
     const last = admins[0]!
     expect(await catchErr(mock.update(last.id, { expected_version: last.version, role: 'researcher' }))).toMatchObject({ status: 409, code: 'last_admin' })
     expect(await catchErr(mock.update(last.id, { expected_version: last.version, is_active: false }))).toMatchObject({ status: 409, code: 'last_admin' })
+  })
+})
+
+describe('mock store: your own row', () => {
+  const store = new Map<string, string>()
+  beforeEach(() => {
+    mock.reset()
+    store.clear()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    })
+    store.set('gv-mock-session', JSON.stringify({ email: 'qa.tester@example.com', scenario: 'admin' }))
+    const id = usersGetFixtureId()
+    useSession.getState().set({ status: 'active', user: { id, displayName: 'Qa Tester', email: 'qa.tester@example.com', role: 'admin' } })
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    useSession.getState().set({ status: 'signed_out', notice: null })
+  })
+
+  it('shows you with your session name and role, and a rename sticks across reloads', async () => {
+    const id = usersGetFixtureId()
+    const me = (await mock.listUsers({}, null, 100)).items.find((u) => u.id === id)!
+    expect(me).toMatchObject({ display_name: 'Qa Tester', role: 'admin' })
+
+    await mock.update(id, { expected_version: me.version, display_name: 'Qa Tester Renamed' })
+    const again = (await mock.listUsers({}, null, 100)).items.find((u) => u.id === id)!
+    expect(again.display_name).toBe('Qa Tester Renamed')
+    // Later /v1/auth/me answers (demo) carry the new name, so the sidebar updates after resolveSession().
+    expect(JSON.parse(store.get('gv-mock-session')!).displayName).toBe('Qa Tester Renamed')
   })
 })
 

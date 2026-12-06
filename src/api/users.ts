@@ -11,6 +11,7 @@
  */
 import { sleep } from '@/lib/utils'
 import { useSession } from '@/auth/session'
+import { setMockDisplayName } from '@/auth/mockProvider'
 import type { Role } from '@/auth/types'
 import { ApiError, USE_MOCKS, request } from './http'
 import usersPage1 from '@/auth/__fixtures__/m1-identity/fixtures/users-list-200-admin.json'
@@ -178,12 +179,22 @@ function seedPending(): PendingAccount[] {
   ]
 }
 
-/** Keeps the signed-in demo account in the list with the role it signed in as, so "you" rules can be tried. */
+/**
+ * Puts the signed-in demo account in the list so the "you" rules can be tried. The name is seeded once per
+ * sign-in (so a rename on this page sticks); the role always follows the demo account type signed in with.
+ */
+let seededFor: string | null = null
 function syncSelf(rows: UserRecord[]) {
   const s = useSession.getState().state
   if (s.status !== 'active') return
   const me = rows.find((u) => u.id === s.user.id)
-  if (me) Object.assign(me, { display_name: s.user.displayName, role: s.user.role })
+  if (!me) return
+  me.role = s.user.role
+  const key = `${s.user.id}|${s.user.email}`
+  if (seededFor !== key) {
+    seededFor = key
+    me.display_name = s.user.displayName
+  }
 }
 
 export const mock = (() => {
@@ -194,6 +205,7 @@ export const mock = (() => {
 
   return {
     reset() {
+      seededFor = null
       users = seedUsers()
       pending = seedPending()
     },
@@ -234,7 +246,11 @@ export const mock = (() => {
       if (u.version !== patch.expected_version) fail(errVersion, { expected_version: patch.expected_version, current_version: u.version })
       const losesAdmin = u.role === 'admin' && u.is_active && ((patch.role && patch.role !== 'admin') || patch.is_active === false)
       if (losesAdmin && activeAdmins() <= 1) fail(errLastAdmin)
-      if (patch.display_name !== undefined) u.display_name = patch.display_name.trim()
+      if (patch.display_name !== undefined) {
+        u.display_name = patch.display_name.trim()
+        const s = useSession.getState().state
+        if (s.status === 'active' && s.user.id === u.id) setMockDisplayName(u.display_name)
+      }
       if (patch.role !== undefined) u.role = patch.role
       if (patch.is_active !== undefined) {
         u.deactivated_at = patch.is_active ? null : now()
