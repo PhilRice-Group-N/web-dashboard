@@ -1,10 +1,11 @@
-import { ArrowDown, Quote } from 'lucide-react'
-import { Badge, Card } from '@/components/ui/primitives'
+import { ArrowDown } from 'lucide-react'
+import { Card } from '@/components/ui/primitives'
 import { Button } from '@/components/ui/button'
 import { onAnchor } from './hooks'
-import { Footer, PoweredBy, PublicHeader, Section, SectionHead } from './PublicLayout'
+import { Footer, PublicHeader, Section, SectionHead } from './PublicLayout'
 import { ContactTeam } from './about/ContactTeam'
 import { PrototypeSection } from './about/Prototype'
+import { ResearchDesign } from './about/ResearchDesign'
 import { TeamHero } from './about/TeamHero'
 import { TeamSystemMap } from './about/TeamSystemMap'
 // "How it came together" strip is parked in ./about/BehindTheScenes.tsx — re-add <BehindTheScenes /> to bring it back.
@@ -23,10 +24,8 @@ export default function AboutPage() {
       <section className="bg-bg">
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1fr_1.2fr] md:py-20">
           <div>
-            <Badge tone="gold" className="mb-5 uppercase">
-              About us
-            </Badge>
-            <h1 className="font-serif text-4xl leading-tight sm:text-5xl">Objective rice chalkiness, kernel by kernel</h1>
+            <h1 className="font-serif text-5xl leading-none sm:text-6xl">About Us</h1>
+            <p className="mt-4 font-serif text-2xl leading-snug text-primary sm:text-3xl">Objective rice chalkiness, kernel by kernel</p>
             <p className="mt-4 max-w-md text-sm leading-relaxed text-fg-muted">
               GrainVision is a thesis project continuing CIT-U’s dual-spectrum prototype: a low-cost RGB-NIR device that measures chalkiness for rice quality evaluation at
               PhilRice.
@@ -40,8 +39,6 @@ export default function AboutPage() {
           <TeamHero />
         </div>
       </section>
-      <PoweredBy />
-
       <Section>
         <SectionHead
           eyebrow="Collaborators"
@@ -60,20 +57,7 @@ export default function AboutPage() {
         </div>
       </Section>
 
-      <Section tone="dark">
-        <SectionHead
-          dark
-          eyebrow="Core philosophy"
-          title="Practical AI for real-world grain evaluation"
-          body="Models that run on inexpensive hardware, show how they reach each result, and are checked against human evaluators."
-        />
-        <div className="flex gap-4 rounded-lg bg-forest p-6">
-          <Quote className="size-6 shrink-0 text-gold" />
-          <p className="font-serif text-lg leading-relaxed sm:text-xl">
-            Every grade should be traceable to the kernels that produced it — and every kernel should be reviewable by a human.
-          </p>
-        </div>
-      </Section>
+      <ResearchDesign />
 
       <PrototypeSection />
 

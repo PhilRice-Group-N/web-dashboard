@@ -5,11 +5,11 @@ import { Check, Mail, MailCheck } from 'lucide-react'
 import { z } from 'zod'
 import { AUTH_MODE, AuthProviderError, getProvider, resolveSession, startAuth } from '@/auth'
 import type { createMockProvider } from '@/auth/mockProvider'
-import { ForestCanopy } from '@/components/illustrations'
 import { Button } from '@/components/ui/button'
 import { FieldError, Input, Label } from '@/components/ui/primitives'
 import { cn } from '@/lib/utils'
 import { AuthBrand, AuthLayout, GoogleButton, OrDivider, PasswordInput, Terms } from './AuthLayout'
+import { PrototypeParts } from './PrototypeParts'
 
 type Step = 1 | 2 | 3
 const STEPS = ['Account', 'Profile', 'Password'] as const
@@ -297,9 +297,7 @@ function Aside({ step, name, email }: { step: Step; name: string; email: string 
               Sign up once. After an administrator approves you and assigns your role, you can review chalkiness results from your devices.
             </p>
           </div>
-          <div className="hidden overflow-hidden rounded-xl lg:block">
-            <ForestCanopy className="aspect-[16/10] w-full" />
-          </div>
+          <PrototypeParts className="hidden lg:block" />
         </>
       )}
       {step === 2 && (
@@ -309,11 +307,7 @@ function Aside({ step, name, email }: { step: Step; name: string; email: string 
             <p className="mt-3 max-w-md text-sm text-forest-fg/75">Your name helps your administrator recognise you when approving your account.</p>
           </div>
           {chips}
-          <div className="relative hidden flex-1 lg:block" aria-hidden>
-            <span className="absolute top-0 left-0 size-24 rounded-[0_50%_50%_50%] bg-white/5" />
-            <span className="absolute top-1/2 left-1/2 size-56 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/5" />
-            <span className="absolute right-0 bottom-0 size-20 rounded-[50%_50%_0_50%] bg-white/5" />
-          </div>
+          <PrototypeParts className="hidden lg:block" />
         </>
       )}
       {step === 3 && (
