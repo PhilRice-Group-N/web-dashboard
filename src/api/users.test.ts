@@ -108,7 +108,8 @@ describe('mock store: your own row', () => {
     const again = (await mock.listUsers({}, null, 100)).items.find((u) => u.id === id)!
     expect(again.display_name).toBe('Qa Tester Renamed')
     // Later /v1/auth/me answers (demo) carry the new name, so the sidebar updates after resolveSession().
-    expect(JSON.parse(store.get('gv-mock-session')!).displayName).toBe('Qa Tester Renamed')
+    // Stored by email outside the session, so it survives sign-out and sign-in.
+    expect(JSON.parse(store.get('gv-mock-display-names')!)).toEqual({ 'qa.tester@example.com': 'Qa Tester Renamed' })
   })
 })
 

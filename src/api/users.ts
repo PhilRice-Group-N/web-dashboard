@@ -249,7 +249,7 @@ export const mock = (() => {
       if (patch.display_name !== undefined) {
         u.display_name = patch.display_name.trim()
         const s = useSession.getState().state
-        if (s.status === 'active' && s.user.id === u.id) setMockDisplayName(u.display_name)
+        if (s.status === 'active' && s.user.id === u.id) setMockDisplayName(s.user.email, u.display_name)
       }
       if (patch.role !== undefined) u.role = patch.role
       if (patch.is_active !== undefined) {
