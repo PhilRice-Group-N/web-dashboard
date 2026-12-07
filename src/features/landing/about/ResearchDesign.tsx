@@ -26,8 +26,8 @@ function Cited({ text }: { text: string }) {
 /** About page: the study's title, research problem, objectives and references. */
 export function ResearchDesign() {
   return (
-    <Section tone="dark" id="research">
-      <div className="mb-10 max-w-4xl">
+    <Section tone="dark" id="research" wide>
+      <div className="mb-10 max-w-6xl">
         <div className="eyebrow mb-3 !text-gold">Research design</div>
         <h2 className="font-serif text-2xl leading-snug sm:text-3xl lg:text-[2.1rem]">{RESEARCH.title}</h2>
       </div>
@@ -66,8 +66,14 @@ export function ResearchDesign() {
         <div className="text-[11px] font-semibold tracking-[0.12em] text-forest-fg/60 uppercase">References</div>
         <ol className="mt-2 space-y-1 text-xs text-forest-fg/70">
           {RESEARCH.references.map((r) => (
-            <li key={r.n} id={`ref-${r.n}`} className="scroll-mt-24">
-              [{r.n}] {r.text ?? <span className="italic">Reference to be added.</span>}
+            <li key={r.n} id={`ref-${r.n}`} className="flex scroll-mt-24 gap-3 leading-relaxed">
+              <span className="shrink-0 tabular-nums">[{r.n}]</span>
+              <span className="min-w-0">
+                {r.text} Available:{' '}
+                <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-gold [overflow-wrap:anywhere] underline-offset-2 hover:underline">
+                  {r.url}
+                </a>
+              </span>
             </li>
           ))}
         </ol>

@@ -30,9 +30,17 @@ export const RESEARCH = {
     { code: 'SO5', text: 'Validate classifications at R_chalk ≥ 0.50 against reference human evaluators, with threshold sensitivity from 0.40 to 0.60.' },
   ],
 
-  /** Paste the full citations here (null shows "Reference to be added"). */
+  /** IEEE style. `url` is shown after "Available:" as a link. */
   references: [
-    { n: 1, text: null as string | null },
-    { n: 2, text: null as string | null },
+    {
+      n: 1,
+      text: 'N. Sapkal et al., "A quantitative descriptor for chalky and discoloration damage in rice grains," J. Food Qual., vol. 2026, Art. no. 5483407, 2026, doi: 10.1155/jfq/5483407. [Online].',
+      url: 'https://onlinelibrary.wiley.com/doi/full/10.1155/jfq/5483407',
+    },
+    {
+      n: 2,
+      text: 'J. Zhao et al., "DualBranch-YDNet: A dual-stream deep segmentation framework for accurate rice chalkiness detection," Appl. Soft Comput., vol. 191, Art. no. 114690, 2026, doi: 10.1016/j.asoc.2026.114690. [Online].',
+      url: 'https://www.sciencedirect.com/science/article/pii/S1568494626001389',
+    },
   ],
 }
