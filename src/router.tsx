@@ -121,6 +121,14 @@ const testGrading = createRoute({
 })
 /** Evaluator home. Blinded evaluation tasks arrive with api-server #22. */
 const tasks = createRoute({ getParentRoute: () => app, path: '/tasks', beforeLoad: allow('/tasks'), component: lazyRouteComponent(() => import('@/features/tasks/TasksPage')) })
+/** Admin: pending sign-ups and user management (api-server /v1/pending-accounts, /v1/users). */
+const usersRoute = createRoute({
+  getParentRoute: () => app,
+  path: '/users',
+  beforeLoad: allow('/users'),
+  validateSearch: (s: Record<string, unknown>): { tab?: 'pending' | 'all' } => ({ tab: s.tab === 'all' ? 'all' : s.tab === 'pending' ? 'pending' : undefined }),
+  component: lazyRouteComponent(() => import('@/features/users/UsersPage')),
+})
 const suggestionsRoute = createRoute({
   getParentRoute: () => app,
   path: '/suggestions',
@@ -138,7 +146,7 @@ const routeTree = rootRoute.addChildren([
   accountStatus,
   docsIndex,
   docsPage,
-  app.addChildren([resultsRoute, scanRoute, devicesRoute, analytics, testGrading, suggestionsRoute, tasks, profile]),
+  app.addChildren([resultsRoute, scanRoute, devicesRoute, analytics, testGrading, suggestionsRoute, tasks, profile, usersRoute]),
 ])
 
 export const router = createRouter({

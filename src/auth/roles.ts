@@ -21,6 +21,8 @@ export const PAGE_ACCESS = {
   '/suggestions': ['admin', 'researcher', 'operator'],
   '/tasks': ['evaluator'],
   '/profile': ['admin', 'researcher', 'operator', 'evaluator'],
+  // User management and sign-up approval (api-server /v1/users, /v1/pending-accounts are admin only).
+  '/users': ['admin'],
 } as const satisfies Record<string, readonly Role[]>
 
 export type GuardedPage = keyof typeof PAGE_ACCESS

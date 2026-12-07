@@ -32,6 +32,16 @@ function Fade({ hidden, children, className }: { hidden: boolean; children: Reac
 export function SidebarContent({ variant, collapsed = false, onToggle }: { variant: 'rail' | 'drawer'; collapsed?: boolean; onToggle: () => void }) {
   const user = useCurrentUser()
   const seesDevices = !!user && canAccess(user.role, '/devices')
+  const isAdmin = !!user && canAccess(user.role, '/users')
+  // Pending sign-ups badge for admins. The list itself caps at 100; the badge only needs "how many on page 1".
+  const { data: pending } = useQuery({
+    queryKey: ['pending-accounts', 'badge'],
+    queryFn: () => import('@/api/users').then((m) => m.listPendingAccounts(null, 100)),
+    enabled: isAdmin,
+    refetchInterval: 60_000,
+  })
+  const pendingCount = pending ? pending.items.length : 0
+  const pendingLabel = pending?.next_after ? `${pendingCount}+` : String(pendingCount)
   const { data: devices } = useQuery({ queryKey: ['devices'], queryFn: listDevices, enabled: seesDevices })
   const online = devices?.filter((d) => d.status === 'active').length ?? 0
   const c = variant === 'rail' && collapsed
@@ -72,22 +82,43 @@ export function SidebarContent({ variant, collapsed = false, onToggle }: { varia
         </button>
       </div>
 
-      <div className={cn('h-4 px-4 pb-2 text-[10px] font-semibold tracking-[0.12em] text-forest-fg/60 uppercase transition-opacity duration-200', c && 'opacity-0')}>Platform</div>
-      <nav className="flex flex-col gap-1 px-3">
-        {navFor(user?.role).map((n) => (
-          <Link
-            key={n.to}
-            to={n.to}
-            onClick={variant === 'drawer' ? onToggle : undefined}
-            title={c ? n.label : undefined}
-            className="flex h-9 items-center gap-3 rounded-md border-l-2 border-transparent px-[11px] text-[13px] text-forest-fg/85 transition-colors hover:bg-white/5 hover:text-forest-fg"
-            activeProps={{ className: '!border-gold bg-primary/80 !text-white font-medium' }}
-          >
-            <n.icon className="size-4 shrink-0 opacity-90" />
-            <Fade hidden={c}>{n.label}</Fade>
-          </Link>
-        ))}
-      </nav>
+      {(['platform', 'admin'] as const).map((section) => {
+        const items = navFor(user?.role).filter((n) => (n.section ?? 'platform') === section)
+        if (!items.length) return null
+        return (
+          <div key={section} className={cn(section === 'admin' && 'mt-5')}>
+            <div className={cn('h-4 px-4 pb-2 text-[10px] font-semibold tracking-[0.12em] text-forest-fg/60 uppercase transition-opacity duration-200', c && 'opacity-0')}>
+              {section === 'admin' ? 'Admin' : 'Platform'}
+            </div>
+            <nav className="flex flex-col gap-1 px-3">
+              {items.map((n) => (
+                <Link
+                  key={n.to}
+                  to={n.to}
+                  onClick={variant === 'drawer' ? onToggle : undefined}
+                  title={c ? n.label : undefined}
+                  className="flex h-9 items-center gap-3 rounded-md border-l-2 border-transparent px-[11px] text-[13px] text-forest-fg/85 transition-colors hover:bg-white/5 hover:text-forest-fg"
+                  activeProps={{ className: '!border-gold bg-primary/80 !text-white font-medium' }}
+                >
+                  <span className="relative shrink-0">
+                    <n.icon className="size-4 opacity-90" />
+                    {n.to === '/users' && c && pendingCount > 0 && <span className="absolute -top-1 -right-1 size-2 rounded-full bg-gold" />}
+                  </span>
+                  <Fade hidden={c}>{n.label}</Fade>
+                  {n.to === '/users' && !c && pendingCount > 0 && (
+                    <span
+                      className="ml-auto rounded-full bg-gold px-1.5 text-[10px] leading-4 font-semibold text-forest"
+                      title={`${pendingCount} sign-up${pendingCount === 1 ? '' : 's'} waiting for approval`}
+                    >
+                      {pendingLabel}
+                    </span>
+                  )}
+                </Link>
+              ))}
+            </nav>
+          </div>
+        )
+      })}
 
       <div className="mt-auto space-y-3 p-3">
         {seesDevices && (

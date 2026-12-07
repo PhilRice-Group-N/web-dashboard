@@ -42,6 +42,23 @@ const read = (): MockSession | null => {
 export const getMockScenario = (): MockScenario => (localStorage.getItem(SCENARIO_KEY) as MockScenario | null) ?? 'admin'
 export const setMockScenario = (s: MockScenario) => localStorage.setItem(SCENARIO_KEY, s)
 
+/**
+ * Demo stand-in for the display name stored in gv.users. Kept by email under its own key (not in the
+ * session), so a rename survives sign-out and sign-in like it does on the real server.
+ */
+const NAMES_KEY = 'gv-mock-display-names'
+const readNames = (): Record<string, string> => {
+  try {
+    return JSON.parse(localStorage.getItem(NAMES_KEY) ?? '{}') as Record<string, string>
+  } catch {
+    return {}
+  }
+}
+export function setMockDisplayName(email: string, name: string) {
+  localStorage.setItem(NAMES_KEY, JSON.stringify({ ...readNames(), [email.toLowerCase()]: name }))
+}
+const displayNameFor = (email: string) => readNames()[email.toLowerCase()] ?? nameFromEmail(email)
+
 const nameFromEmail = (email: string) =>
   (email.split('@')[0] ?? 'user')
     .split(/[._-]+/)
@@ -116,9 +133,9 @@ export function createMockProvider(): AuthProvider & { confirmEmail(email: strin
         case 'unavailable':
           return fail(meKeysUnavailable as Fixture)
         case 'evaluator':
-          return { ...(meEvaluator.response.body as Me), display_name: nameFromEmail(s.email) }
+          return { ...(meEvaluator.response.body as Me), display_name: displayNameFor(s.email) }
         default:
-          return { ...(meActive.response.body as Me), role: s.scenario as Role, display_name: nameFromEmail(s.email) }
+          return { ...(meActive.response.body as Me), role: s.scenario as Role, display_name: displayNameFor(s.email) }
       }
     },
   }
