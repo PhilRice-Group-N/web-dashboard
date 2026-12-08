@@ -55,12 +55,19 @@ export interface RunModel {
   version: string
 }
 
+/** A cultivar as a scan references it (api-server `cultivars`; the NSIC code is unique). */
+export interface CultivarRef {
+  cultivar_id: string
+  nsic_code: string
+  common_name: string | null
+}
+
 /** A scan is one grading run over all image pairs of a sample. */
 export interface Scan {
   id: string
   deviceId: string
   operator: string
-  variety: string | null
+  cultivar: CultivarRef | null
   region: string
   status: ScanStatus
   capturedAt: string
@@ -97,6 +104,8 @@ export interface ResultsQuery {
   chalk: 'all' | 'low' | 'mid' | 'high'
   search: string
   deviceId: string | 'all'
+  /** Cultivar id; omitted or 'all' for every cultivar. */
+  cultivarId?: string | 'all'
   region: string | 'all'
   from?: string
   to?: string
@@ -111,10 +120,11 @@ export interface AnalyticsFilters {
 }
 
 export interface TestGradingInput {
-  deviceId: string
+  /** From POST /v1/samples and POST /v1/sessions (real server when mocks are off). */
+  sampleId: string
+  sessionId: string
+  cultivar: CultivarRef | null
   operator: string
-  sessionName: string
-  variety: string
   pairs: { white: File | null; ir: File | null }[]
 }
 

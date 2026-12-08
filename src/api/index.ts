@@ -7,6 +7,7 @@ import { devices, scans, suggestions } from '@/mocks/seed'
 import { FACTORS, GRADES, type Factor, type Grade } from '@/lib/grading'
 import { chalkiness, estimateGrade, estimatedFactors } from '@/lib/chalkiness'
 import { sleep } from '@/lib/utils'
+import { cultivarLabel } from '@/lib/cultivar'
 import { API_BASE, ApiError } from './http'
 import { useSession } from '@/auth/session'
 import type { AnalyticsFilters, HealthResponse, ResultsQuery, Scan, Suggestion, TestGradingInput } from './types'
@@ -58,11 +59,12 @@ export async function listScans(q: ResultsQuery): Promise<Scan[]> {
     if (q.tab === 'attention' && !scanNeedsAttention(s)) return false
     if (q.chalk !== 'all' && (!s.chalk || chalkBand(s.chalk.count_chalky_pct) !== q.chalk)) return false
     if (q.deviceId !== 'all' && s.deviceId !== q.deviceId) return false
+    if (q.cultivarId && q.cultivarId !== 'all' && s.cultivar?.cultivar_id !== q.cultivarId) return false
     if (q.region !== 'all' && s.region !== q.region) return false
     if (q.from && s.capturedAt < q.from) return false
     if (q.to && s.capturedAt > `${q.to}T23:59:59`) return false
     if (term) {
-      const hay = [s.id, s.deviceId, s.operator, s.variety ?? '', s.grade ?? '', s.limitingFactor ?? '', s.status, `model ${s.model.config}`].join(' ').toLowerCase()
+      const hay = [s.id, s.deviceId, s.operator, cultivarLabel(s.cultivar, ''), s.grade ?? '', s.limitingFactor ?? '', s.status, `model ${s.model.config}`].join(' ').toLowerCase()
       if (!hay.includes(term)) return false
     }
     return true
@@ -203,8 +205,8 @@ export async function getAnalytics(f: AnalyticsFilters) {
     limiting,
     rHist,
     models,
-    byVariety: groupChalk((s) => s.variety ?? 'Unspecified'),
-    byDevice: groupChalk((s) => deviceName[s.deviceId] ?? s.deviceId),
+    byCultivar: groupChalk((s) => cultivarLabel(s.cultivar, 'Unspecified')),
+    byDevice: groupChalk((s) => deviceName[s.deviceId] ?? (s.deviceId === REPLAY_DEVICE_ID ? 'Dataset replay' : s.deviceId)),
     byRegion: groupChalk((s) => s.region),
   }
 }
@@ -284,6 +286,13 @@ export async function createSuggestion(input: { title: string; details: string }
 
 // ---------- Test grading ----------
 
+/** Device id on demo results from Test Grading: uploads use the `dataset_replay` source, which has no device. */
+export const REPLAY_DEVICE_ID = 'dataset-replay'
+
+/**
+ * Demo only: image upload (backend #11) and grading runs (#13–#15) are not on the api-server yet. The sample
+ * and session in `input` come from the capture routes, so they are real once mocks are switched off.
+ */
 export async function submitTestGrading(input: TestGradingInput): Promise<Scan> {
   await sleep(1400)
   const usable = input.pairs.filter((p) => p.white && p.ir)
@@ -294,9 +303,10 @@ export async function submitTestGrading(input: TestGradingInput): Promise<Scan> 
   const s: Scan = {
     ...structuredClone(template),
     id: crypto.randomUUID(),
-    deviceId: input.deviceId,
+    deviceId: REPLAY_DEVICE_ID,
+    region: 'Dataset replay',
     operator: input.operator || 'web-tester',
-    variety: input.variety || null,
+    cultivar: input.cultivar,
     status: 'graded',
     capturedAt: new Date().toISOString(),
     pairs: usable.length,

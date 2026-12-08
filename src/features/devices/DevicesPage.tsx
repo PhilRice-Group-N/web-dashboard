@@ -14,6 +14,7 @@ import { Badge, Card, CardHeader, Chip, EmptyState, Input, Kpi, QueryError, Sele
 import { GRADES, GRADE_COLOR, GRADE_LABEL } from '@/lib/grading'
 import { cn, fmtDate, fmtFull, timeAgo } from '@/lib/utils'
 import { chartTooltip } from '@/features/analytics/chartTheme'
+import { cultivarLabel } from '@/lib/cultivar'
 import { RegionMap, STATUS_COLOR } from './RegionMap'
 
 /** Geist for KPI figures — tabular digits so counts don't shift width as they update. */
@@ -444,7 +445,7 @@ function DeviceDetail({ device, onBack }: { device: Device; onBack: () => void }
               <table className="w-full min-w-[440px] text-xs">
                 <thead>
                   <tr className="eyebrow border-b border-border text-left">
-                    {['Date', 'Variety', 'Operator', 'Chalky', 'Est. grade', 'Status', ''].map((h) => (
+                    {['Date', 'Cultivar', 'Operator', 'Chalky', 'Est. grade', 'Status', ''].map((h) => (
                       <th key={h} className="px-3 py-2 font-semibold">
                         {h}
                       </th>
@@ -455,7 +456,7 @@ function DeviceDetail({ device, onBack }: { device: Device; onBack: () => void }
                   {scans.map((s) => (
                     <tr key={s.id} className="border-b border-border last:border-0">
                       <td className="px-3 py-2.5 whitespace-nowrap">{fmtFull(s.capturedAt)}</td>
-                      <td className="px-3 py-2.5 text-fg-muted">{s.variety ?? '—'}</td>
+                      <td className="px-3 py-2.5 text-fg-muted">{cultivarLabel(s.cultivar)}</td>
                       <td className="px-3 py-2.5">{s.operator}</td>
                       <td className="px-3 py-2.5">{s.chalk ? <ChalkPct pct={s.chalk.count_chalky_pct} /> : '—'}</td>
                       <td className="px-3 py-2.5">{s.grade ? <GradeBadge grade={s.grade} est short /> : '—'}</td>
