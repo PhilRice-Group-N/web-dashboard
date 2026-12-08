@@ -9,11 +9,11 @@
  * With `USE_MOCKS` the same rules run against an in-memory store seeded from the contract fixtures, so the
  * page behaves like the real server (version conflicts, last admin, already linked, email mismatch).
  */
-import { sleep } from '@/lib/utils'
 import { useSession } from '@/auth/session'
 import { setMockDisplayName } from '@/auth/mockProvider'
 import type { Role } from '@/auth/types'
 import { ApiError, USE_MOCKS, request } from './http'
+import { mockLatency, mockPage, qs, type Page } from './util'
 import usersPage1 from '@/auth/__fixtures__/m1-identity/fixtures/users-list-200-admin.json'
 import usersPage2 from '@/auth/__fixtures__/m1-identity/fixtures/users-list-200-last-page.json'
 import userGet from '@/auth/__fixtures__/m1-identity/fixtures/users-get-200-admin.json'
@@ -45,11 +45,7 @@ export interface PendingAccount {
   created_at: string
 }
 
-export interface Page<T> {
-  items: T[]
-  /** Opaque cursor for the next page, or null on the last page. */
-  next_after: string | null
-}
+export type { Page }
 
 export interface UserFilters {
   role?: Role
@@ -68,13 +64,6 @@ export interface UserPatch {
   display_name?: string
   role?: Role
   is_active?: boolean
-}
-
-const qs = (o: Record<string, string | number | boolean | undefined | null>) => {
-  const p = new URLSearchParams()
-  for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== null && v !== '') p.set(k, String(v))
-  const s = p.toString()
-  return s ? `?${s}` : ''
 }
 
 // ---------- Public API ----------
@@ -134,16 +123,9 @@ const fail = (f: unknown, details?: Record<string, unknown>): never => {
   const { status, body } = (f as ErrFixture).response
   throw new ApiError(body.message, status, body.error, body.request_id, details ?? body.details ?? {})
 }
-const latency = () => sleep(150 + Math.random() * 200)
+const latency = mockLatency
 const now = () => new Date().toISOString()
-const encode = (i: number) => btoa(`mock|${i}`)
-const decode = (c?: string | null) => (c ? Number(atob(c).split('|')[1]) || 0 : 0)
-
-function page<T>(rows: T[], after: string | null | undefined, limit: number): Page<T> {
-  const start = decode(after)
-  const items = rows.slice(start, start + limit)
-  return { items: structuredClone(items), next_after: start + limit < rows.length ? encode(start + limit) : null }
-}
+const page = mockPage
 
 const ADMIN_A = usersPage1.response.body.items[0]!.id
 

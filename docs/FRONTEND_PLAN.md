@@ -78,12 +78,28 @@ Notes from implementation:
 - All 61 m1-identity fixtures synced; user requests are replayed against them in tests.
 - Next (Jones, web-dashboard #5): FE/QA run of sign-up → pending → approve → access against a local api-server, with a QA report in `documentation-and-architecture/qa/`.
 
+## PR checks — **branch `chore/ci`**
+
+- `.github/workflows/ci.yml`: Prettier check, type check, tests and production build on every pull request and push to `main` (Node 24).
+- `.github/CODEOWNERS`: Pakibabes and Lyster-A, so the "code owner review" rule on `main` has owners.
+- After merge: add `ci` as a required status check in the `protect-main` ruleset.
+
+## Capture integration — **branch `feat/capture-integration`**
+
+- Built against api-server `main` capture routes (provisional contract D7, `app/schemas/capture.py`): cultivars, samples, sessions.
+- `VITE_USE_MOCKS=false` now sends sign-in, users, cultivars, samples and sessions to the api-server; results, devices, analytics and suggestions stay on demo data. The API pill lists both.
+- Free-text "rice variety" replaced by cultivars (NSIC code, optional common name) on Results (filter, column, CSV), preview, scan detail, Devices and the Analytics breakdown. Demo cultivars are NSIC codes only until the AI team confirms the dataset's cultivars.
+- Test Grading follows the backend's steps: sample (new or existing; cultivar required unless pilot) → capture session (`dataset_replay`, since uploads are saved images and there is no device registry yet) → image pairs → result. Image upload (#11) and runs (#13–#15) are still demo.
+- The dashboard generates `sample_id` and `session_id`, so a retried request returns the saved record instead of a duplicate.
+- Demo mode enforces the server's rules (unique NSIC code and sample code, cultivar required unless pilot, device required unless replay, cultivar mismatch, roles); requests and rules are covered by tests.
+- Open questions for D7: dashboard uploads as `dataset_replay`; region on samples/sessions; operator names for non-admins; shared capture fixtures.
+
 ## Later — depends on backend work
 
 | Work                                                                                 | Waits for                                                |
 | ------------------------------------------------------------------------------------ | -------------------------------------------------------- |
 | Results, scan detail, analytics, exports on real data and images                     | `/v1` run fixtures (#12), then runs/kernels/assets (#15) |
-| Test Grading as a real upload (session → pairs → run)                                | #9, #11, #13                                             |
+| Test Grading image upload and real runs (sample and session already wired)           | #11, #13                                                 |
 | Devices on real data                                                                 | #17, #18 + device-health issue                           |
 | Evaluator blind tasks; agreement (Cohen's κ, accuracy, sensitivity, specificity, F1) | #22; benchmarks #23                                      |
 

@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { getHealth, USE_MOCKS } from '@/api'
+import { DATA_SOURCES } from '@/api/http'
 import { cn } from '@/lib/utils'
 
 /**
  * Small "API" pill in the top bar showing whether the api-server answers /v1/health.
- * Shown in development, or in any build that has mocks switched off. Polls every 30 s.
+ * Shown in development, or in any build that has mocks switched off. Polls every 30 s. The tooltip lists which
+ * areas use the real server and which still use demo data.
  */
 export function BackendStatus() {
   const enabled = import.meta.env.DEV || !USE_MOCKS
@@ -19,10 +21,16 @@ export function BackendStatus() {
       ? `api-server v${data.app_version} · database ${data.database_reachable ? 'reachable' : 'unreachable'} · migrations ${data.alembic_up_to_date ? 'up to date' : 'behind'}`
       : 'Checking api-server…'
 
+  const live = DATA_SOURCES.filter((d) => d.live).map((d) => d.area)
+  const demo = DATA_SOURCES.filter((d) => !d.live).map((d) => d.area)
+
   return (
     <span
       className="hidden h-9 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-[11px] text-fg-muted lg:flex"
-      title={`${detail}${USE_MOCKS ? ' · Pages are using mock data.' : ''}`}
+      title={`${detail}
+
+Real server: ${live.length ? live.join(', ') : 'nothing yet (mocks are on)'}
+Demo data: ${demo.join(', ')}`}
       role="status"
     >
       <span
@@ -35,7 +43,7 @@ export function BackendStatus() {
         )}
       />
       API {label}
-      {USE_MOCKS && <span className="rounded bg-muted px-1 text-[10px] font-semibold uppercase">mock</span>}
+      <span className="rounded bg-muted px-1 text-[10px] font-semibold uppercase">{USE_MOCKS ? 'mock' : 'partly demo'}</span>
     </span>
   )
 }

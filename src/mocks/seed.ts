@@ -1,4 +1,4 @@
-import type { Device, Kernel, KernelClass, RunModel, Scan, ScanStatus, Suggestion } from '@/api/types'
+import type { CultivarRef, Device, Kernel, KernelClass, RunModel, Scan, ScanStatus, Suggestion } from '@/api/types'
 import { chalkiness, estimateGrade, estimatedFactors } from '@/lib/chalkiness'
 
 /** Deterministic PRNG so mock data is stable across reloads. */
@@ -67,7 +67,18 @@ export const devices: Device[] = [
 ]
 
 const OPERATORS = ['seashore', 'test', 'mtorres', 'jdelacruz']
-const VARIETIES = ['NSIC Rc222', 'NSIC Rc216', 'Jasmine', 'Dinorado', null]
+/**
+ * Demo cultivars: NSIC codes only. Common names are left empty until the AI team confirms which cultivars
+ * the dataset uses. Shared with the demo capture store (src/api/capture.ts), so scans and pickers agree.
+ */
+export const MOCK_CULTIVARS: (CultivarRef & { grain_type: string | null; created_at: string })[] = [
+  { cultivar_id: '0c000000-0000-4000-8000-000000000001', nsic_code: 'NSIC Rc 222', common_name: null, grain_type: null, created_at: '2026-11-20T08:00:00.000000Z' },
+  { cultivar_id: '0c000000-0000-4000-8000-000000000002', nsic_code: 'NSIC Rc 216', common_name: null, grain_type: null, created_at: '2026-11-20T08:01:00.000000Z' },
+  { cultivar_id: '0c000000-0000-4000-8000-000000000003', nsic_code: 'NSIC Rc 160', common_name: null, grain_type: null, created_at: '2026-11-20T08:02:00.000000Z' },
+  { cultivar_id: '0c000000-0000-4000-8000-000000000004', nsic_code: 'NSIC Rc 218', common_name: null, grain_type: null, created_at: '2026-11-20T08:03:00.000000Z' },
+]
+// Same length as before (4 cultivars + unspecified), so the seeded random sequence is unchanged.
+const CULTIVAR_CHOICES: (CultivarRef | null)[] = [...MOCK_CULTIVARS.map(({ cultivar_id, nsic_code, common_name }) => ({ cultivar_id, nsic_code, common_name })), null]
 
 /**
  * Per-scan defect profile, so the fleet shows a realistic spread from clean to heavily chalky samples.
@@ -172,7 +183,7 @@ function makeScans(): Scan[] {
       id,
       deviceId: device.id,
       operator: OPERATORS[Math.floor(r() * OPERATORS.length)]!,
-      variety: VARIETIES[Math.floor(r() * VARIETIES.length)]!,
+      cultivar: CULTIVAR_CHOICES[Math.floor(r() * CULTIVAR_CHOICES.length)] ?? null,
       region: device.region,
       status,
       capturedAt,

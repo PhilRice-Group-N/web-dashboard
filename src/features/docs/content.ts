@@ -223,7 +223,7 @@ export const DOCS: DocPage[] = [
         'Only samples that finished grading are counted. Four figures lead: samples in range, the average share of chalky kernels, the mean R_chalk and the most common limiting factor.',
       ),
       h2('Chalkiness'),
-      list('Chalky % and mean R_chalk over time.', 'The R_chalk distribution of every kernel.', 'Chalkiness by rice variety, device or region.'),
+      list('Chalky % and mean R_chalk over time.', 'The R_chalk distribution of every kernel.', 'Chalkiness by cultivar, device or region.'),
       h2('Model comparison'),
       p(
         'One row per model configuration (A RGB only, B NIR only, C dual-branch, D early fusion) and method (end-to-end or two-stage): runs, chalky %, mean R_chalk and milliseconds per image pair.',
@@ -251,11 +251,18 @@ export const DOCS: DocPage[] = [
     title: 'Test grading',
     lede: 'Upload image pairs without running the device.',
     blocks: [
-      p('Admins, researchers and operators can open Test grading.'),
-      steps(
-        'Describe the session: the device and operator it belongs to, a session name and the rice variety.',
-        'Add the image pairs, one RGB and one NIR image each.',
-        'Read the result, and choose Open full scan for the scan detail.',
+      p('Admins, researchers and operators can grade RGB and NIR image pairs without a device. Test Grading follows the same steps as a device capture:'),
+      {
+        t: 'list',
+        items: [
+          'Sample — register the physical sample (a unique sample code and its cultivar), or pick one registered before. Pilot samples, used for trial runs, may have no cultivar.',
+          'Capture session — one sitting of capture for that sample. Uploads from the dashboard are saved images, so they use the dataset replay source.',
+          'Image pairs — one white-light (RGB) image and its matching 850 nm NIR image per frame.',
+          'Result — the chalkiness result and the estimated PNS grade.',
+        ],
+      },
+      p(
+        'Cultivars are identified by their NSIC code. Admins and researchers can add a missing cultivar from the cultivar picker; operators can pick from the list. Image upload and grading on the server are still being built, so for now the result shown is a demo result.',
       ),
       {
         t: 'callout',

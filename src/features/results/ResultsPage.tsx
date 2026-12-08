@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Calendar, ChevronLeft, ChevronRight, Cpu, Download, Layers, Search } from 'lucide-react'
-import { HIGH_CHALK_PCT, getResultsSummary, listDevices, listScans } from '@/api'
+import { Calendar, ChevronLeft, ChevronRight, Cpu, Download, Layers, Search, Sprout } from 'lucide-react'
+import { HIGH_CHALK_PCT, REPLAY_DEVICE_ID, getResultsSummary, listDevices, listScans } from '@/api'
+import { listAllCultivars } from '@/api/capture'
 import type { ResultsQuery, Scan, ScanStatus } from '@/api/types'
 import { PageBody, Topbar } from '@/components/layout/AppShell'
 import { ChalkPct, GradeBadge, PendingGrade } from '@/components/grade'
 import { Button } from '@/components/ui/button'
 import { Card, EmptyState, Figure, Input, QueryError, Select, Skeleton, SummaryBand, Tabs } from '@/components/ui/primitives'
 import { FACTOR_LABEL, GRADE_LABEL } from '@/lib/grading'
+import { cultivarLabel } from '@/lib/cultivar'
 import { cn, downloadFile, fmtDateTime, shortId, toCsv } from '@/lib/utils'
 import { useUi } from '@/store'
 import { ScanPreview } from './ScanPreview'
@@ -19,12 +21,13 @@ export default function ResultsPage() {
   const region = useUi((s) => s.region)
   const [search, setSearch] = useState('')
   const [deviceId, setDeviceId] = useState('all')
+  const [cultivarId, setCultivarId] = useState('all')
   const [chalk, setChalk] = useState<ResultsQuery['chalk']>('all')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [preview, setPreview] = useState<Scan | null>(null)
 
-  const query: ResultsQuery = { tab, search, deviceId, chalk, region, from: from || undefined, to: to || undefined }
+  const query: ResultsQuery = { tab, search, deviceId, cultivarId: cultivarId === 'all' ? undefined : cultivarId, chalk, region, from: from || undefined, to: to || undefined }
   const { data: scans, isLoading, error, refetch } = useQuery({ queryKey: ['scans', query], queryFn: () => listScans(query), placeholderData: (p) => p })
 
   // Pagination (client-side for now; the API will take ?page=&pageSize= later).
@@ -36,6 +39,7 @@ export default function ResultsPage() {
   const rows = scans?.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE) ?? []
   const { data: summary } = useQuery({ queryKey: ['results-summary', region], queryFn: () => getResultsSummary(region) })
   const { data: devices } = useQuery({ queryKey: ['devices'], queryFn: listDevices })
+  const { data: cultivars } = useQuery({ queryKey: ['cultivars'], queryFn: listAllCultivars })
   const deviceName = useMemo(() => Object.fromEntries((devices ?? []).map((d) => [d.id, d.name])), [devices])
 
   const exportCsv = () => {
@@ -47,9 +51,10 @@ export default function ResultsPage() {
           id: s.id,
           status: s.status,
           captured_at: s.capturedAt,
-          device: deviceName[s.deviceId] ?? s.deviceId,
+          device: deviceName[s.deviceId] ?? (s.deviceId === REPLAY_DEVICE_ID ? 'dataset replay' : s.deviceId),
           operator: s.operator,
-          variety: s.variety ?? '',
+          cultivar_nsic_code: s.cultivar?.nsic_code ?? '',
+          cultivar_name: s.cultivar?.common_name ?? '',
           model_config: s.model.config,
           method: s.model.method,
           model_version: s.model.version,
@@ -101,7 +106,7 @@ export default function ResultsPage() {
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search operator, variety, device, model…"
+                placeholder="Search operator, cultivar, device, model…"
                 className="h-9 pl-9 text-xs"
                 aria-label="Search results"
               />
@@ -119,6 +124,22 @@ export default function ResultsPage() {
                   {devices?.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.name}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+              <label className="relative flex items-center">
+                <Sprout className="pointer-events-none absolute left-3 z-10 size-3.5 text-fg-muted" />
+                <Select
+                  value={cultivarId}
+                  onChange={(e) => setCultivarId(e.target.value)}
+                  className="w-full sm:w-44 [&_select]:h-9 [&_select]:pl-8 [&_select]:text-xs"
+                  aria-label="Cultivar"
+                >
+                  <option value="all">All cultivars</option>
+                  {cultivars?.map((c) => (
+                    <option key={c.cultivar_id} value={c.cultivar_id}>
+                      {cultivarLabel(c)}
                     </option>
                   ))}
                 </Select>
@@ -165,7 +186,7 @@ export default function ResultsPage() {
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="border-y border-border text-left text-fg-muted">
-                      {['Chalky kernels', 'Mean R_chalk', 'Est. PNS grade', 'Status', 'Model', 'Device', 'Operator', 'Rice variety', 'Captured'].map((h) => (
+                      {['Chalky kernels', 'Mean R_chalk', 'Est. PNS grade', 'Status', 'Model', 'Device', 'Operator', 'Cultivar', 'Captured'].map((h) => (
                         <th key={h} className="px-4 py-2.5 font-medium whitespace-nowrap first:pl-5">
                           {h}
                         </th>
@@ -191,10 +212,10 @@ export default function ResultsPage() {
                         </td>
                         <td className="px-4 py-3 font-medium">{s.model.config}</td>
                         <td className="px-4 py-3 font-mono text-fg-muted" title={deviceName[s.deviceId]}>
-                          {shortId(s.deviceId)}
+                          {s.deviceId === REPLAY_DEVICE_ID ? <span className="font-sans">Replay</span> : shortId(s.deviceId)}
                         </td>
                         <td className="px-4 py-3">{s.operator}</td>
-                        <td className="px-4 py-3 text-fg-muted">{s.variety ?? '—'}</td>
+                        <td className="px-4 py-3 text-fg-muted">{cultivarLabel(s.cultivar)}</td>
                         <td className="px-4 py-3 whitespace-nowrap">{fmtDateTime(s.capturedAt)}</td>
                       </tr>
                     ))}
