@@ -1,51 +1,161 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
-import { ArrowLeft, Eye, EyeOff } from 'lucide-react'
-import { Logo } from '@/components/layout/Logo'
-import { Input } from '@/components/ui/primitives'
+import { Check, Eye, EyeOff } from 'lucide-react'
+import { BotanicalPattern } from '@/components/illustrations'
+import { Card, Input } from '@/components/ui/primitives'
+import { PublicHeader } from '@/features/landing/PublicLayout'
 import { cn } from '@/lib/utils'
 
-export function AuthLayout({ aside, children }: { aside: ReactNode; children: ReactNode }) {
+/**
+ * Auth pages share the public site's look: the forest header, the landing hero's sand + botanical backdrop,
+ * a serif intro on the left (desktop only) and the form on a standard card.
+ * Without `intro` the card is centred (account status, callback).
+ */
+export function AuthLayout({ children, intro, tabs = false, corner }: { children: ReactNode; intro?: ReactNode; tabs?: boolean; corner?: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col bg-bg lg:grid lg:grid-cols-2">
-      {/* Named for view transitions: the panel stays anchored between login/register while the card cross-fades. */}
-      <aside className="relative overflow-hidden bg-forest-2 text-forest-fg" style={{ viewTransitionName: 'auth-aside' }}>
-        <div className="h-full p-6 sm:p-10 lg:p-14">
-          {/* Same max width as the form card, so both halves look even. */}
-          <div className="mx-auto flex h-full w-full max-w-lg flex-col gap-6">{aside}</div>
+    <div className="flex min-h-dvh flex-col bg-bg">
+      <PublicHeader themeToggle />
+      <section className="relative flex flex-1 items-center overflow-hidden bg-[#efe9d8] dark:bg-[#1a261f]">
+        <BotanicalPattern className="absolute inset-0 h-full w-full text-[#a9b48a] opacity-60 dark:text-[#3a5040]" />
+        <div
+          className={cn(
+            'relative mx-auto grid w-full max-w-7xl items-center gap-12 px-4 py-8 sm:px-6 sm:py-14',
+            intro ? 'lg:grid-cols-[1fr_minmax(0,28rem)] lg:gap-16' : 'justify-items-center',
+          )}
+        >
+          {intro && <div className="anim-hero-in hidden max-w-xl lg:block">{intro}</div>}
+          <div className="w-full max-w-md justify-self-center lg:justify-self-end" style={{ viewTransitionName: 'auth-card' }}>
+            <Card className="p-5 shadow-[0_30px_60px_-24px_rgba(20,35,26,0.35)] sm:p-7">
+              {tabs && <AuthTabs />}
+              {children}
+            </Card>
+          </div>
         </div>
-      </aside>
-      <main className="flex flex-1 items-start justify-center px-4 py-8 sm:items-center sm:py-12">
-        <div className="w-full max-w-md lg:max-w-lg" style={{ viewTransitionName: 'auth-card' }}>
-          <Link
-            to="/"
-            className="mb-4 inline-flex size-8 items-center justify-center rounded-md border border-border bg-surface text-fg-muted hover:text-fg"
-            aria-label="Back to home"
-          >
-            <ArrowLeft className="size-4" />
-          </Link>
-          <div className="rounded-xl border border-border bg-surface p-6 shadow-[0_10px_30px_rgba(30,51,38,0.08)] sm:p-7">{children}</div>
-        </div>
-      </main>
+      </section>
+      {/* Outside the card, so `fixed` is relative to the viewport. */}
+      {corner}
     </div>
   )
 }
 
-export function AuthBrand({ right }: { right?: ReactNode }) {
+const tab = 'flex h-9 flex-1 items-center justify-center rounded-md text-[11px] font-semibold tracking-[0.08em] uppercase transition-colors'
+
+/** Sign in / Sign up switch at the top of the card. */
+function AuthTabs() {
   return (
-    <div className="flex items-center justify-between">
-      <Logo />
-      {right && <span className="text-[11px] text-forest-fg/70">{right}</span>}
+    <nav className="mb-6 flex gap-1 rounded-lg bg-muted p-1" aria-label="Account">
+      {(
+        [
+          ['/login', 'Sign in'],
+          ['/register', 'Sign up'],
+        ] as const
+      ).map(([to, label]) => (
+        <Link key={to} to={to} className={tab} activeProps={{ className: 'bg-surface text-fg shadow-sm' }} inactiveProps={{ className: 'text-fg-muted hover:text-fg' }}>
+          {label}
+        </Link>
+      ))}
+    </nav>
+  )
+}
+
+/** Left column on desktop: same eyebrow + serif headline pairing as the landing hero. */
+export function AuthIntro({ eyebrow, title, body, children }: { eyebrow: string; title: string; body: string; children?: ReactNode }) {
+  return (
+    <>
+      <div className="eyebrow mb-4">{eyebrow}</div>
+      <h2 className="font-serif text-5xl leading-[0.95] tracking-tight text-fg xl:text-6xl">{title}</h2>
+      <p className="mt-5 max-w-md text-sm leading-relaxed text-fg-muted">{body}</p>
+      {children && <div className="mt-8">{children}</div>}
+    </>
+  )
+}
+
+/** Forest panel for the intro column, like the landing page's stats band. */
+export function IntroPanel({ children }: { children: ReactNode }) {
+  return <div className="max-w-md rounded-2xl bg-forest-2 p-5 text-forest-fg shadow-[0_30px_60px_-20px_rgba(20,35,26,0.45)] sm:p-6">{children}</div>
+}
+
+export function AuthTitle({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
+  return (
+    <>
+      <h1 className="font-serif text-2xl leading-tight sm:text-3xl">{children}</h1>
+      {sub && <p className="mt-1.5 text-sm leading-relaxed text-fg-muted">{sub}</p>}
+    </>
+  )
+}
+
+export const inputClass = 'h-11'
+
+/** Visible label + control + error next to it. The control should use `aria-describedby={`${id}-error`}`. */
+export function Field({ id, label, aside, error, children }: { id: string; label: string; aside?: ReactNode; error?: string; children: ReactNode }) {
+  return (
+    <div>
+      <div className="mb-1.5 flex min-h-6 items-center justify-between gap-2">
+        <label htmlFor={id} className="text-[11px] font-semibold tracking-[0.08em] text-fg uppercase">
+          {label}
+        </label>
+        {aside}
+      </div>
+      {children}
+      {error && (
+        <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-danger">
+          {error}
+        </p>
+      )}
     </div>
   )
 }
 
-export function GoogleButton({ onClick, label = 'Sign in with Google' }: { onClick: () => void; label?: string }) {
+/** Form-level notice or error, shown above the submit button. */
+export function Notice({ children, tone = 'error' }: { children: ReactNode; tone?: 'error' | 'info' }) {
+  return (
+    <p role="alert" className={cn('rounded-lg border px-3 py-2 text-xs', tone === 'error' ? 'border-danger/40 bg-danger/5 text-danger' : 'border-info/40 bg-info/10 text-fg')}>
+      {children}
+    </p>
+  )
+}
+
+const STAGES = [
+  ['Request', 'Sign up with your name and email.'],
+  ['Confirm email', 'Open the link we send you.'],
+  ['Admin approves', 'An administrator assigns your role.'],
+] as const
+
+/** Where a new account is: 1 request, 2 confirm email, 3 approval. `dark` for the forest intro panel. */
+export function Track({ stage, dark = false }: { stage: 1 | 2 | 3; dark?: boolean }) {
+  return (
+    <ol className="space-y-3" aria-label="Account steps">
+      {STAGES.map(([label, hint], i) => {
+        const n = i + 1
+        const done = n < stage
+        const current = n === stage
+        return (
+          <li key={label} aria-current={current ? 'step' : undefined} className="flex items-start gap-3">
+            <span
+              className={cn(
+                'flex size-7 shrink-0 items-center justify-center rounded-full border font-serif text-sm',
+                done || current ? 'border-gold bg-gold text-forest' : dark ? 'border-forest-fg/30 text-forest-fg/70' : 'border-border text-fg-muted',
+              )}
+            >
+              {done ? <Check className="size-3.5" aria-label="Done" /> : n}
+            </span>
+            <span className="min-w-0 pt-0.5">
+              <span className={cn('block text-sm font-medium', !(done || current) && (dark ? 'text-forest-fg/70' : 'text-fg-muted'))}>{label}</span>
+              <span className={cn('block text-xs', dark ? 'text-forest-fg/65' : 'text-fg-muted')}>{hint}</span>
+            </span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+export function GoogleButton({ onClick, label = 'Continue with Google' }: { onClick: () => void; label?: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-gold/60 bg-[color-mix(in_oklab,var(--gold)_8%,var(--surface))] text-xs font-semibold hover:bg-[color-mix(in_oklab,var(--gold)_16%,var(--surface))]"
+      className="flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-border bg-surface text-sm font-medium transition-colors hover:bg-surface-2"
     >
       <svg viewBox="0 0 24 24" className="size-4" aria-hidden>
         <path fill="#4285F4" d="M22.6 12.2c0-.7-.1-1.4-.2-2.1H12v4h6c-.3 1.4-1.1 2.6-2.3 3.4v2.8h3.7c2.1-2 3.2-4.9 3.2-8.1z" />
@@ -60,7 +170,7 @@ export function GoogleButton({ onClick, label = 'Sign in with Google' }: { onCli
 
 export function OrDivider() {
   return (
-    <div className="my-4 flex items-center gap-3 text-[11px] text-fg-muted">
+    <div className="my-4 flex items-center gap-3 text-[10px] font-semibold tracking-[0.12em] text-fg-muted uppercase">
       <span className="h-px flex-1 bg-border" />
       or
       <span className="h-px flex-1 bg-border" />
@@ -68,15 +178,15 @@ export function OrDivider() {
   )
 }
 
-export function PasswordInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
+export function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {
   const [show, setShow] = useState(false)
   return (
     <div className="relative">
-      <Input {...props} type={show ? 'text' : 'password'} className={cn('pr-10', props.className)} />
+      <Input {...props} type={show ? 'text' : 'password'} className={cn(inputClass, 'pr-12', props.className)} />
       <button
         type="button"
         onClick={() => setShow((s) => !s)}
-        className="absolute top-1/2 right-2 flex size-7 -translate-y-1/2 items-center justify-center rounded text-fg-muted hover:text-fg"
+        className="absolute top-0 right-0 flex size-11 items-center justify-center rounded-lg text-fg-muted hover:text-fg"
         aria-label={show ? 'Hide password' : 'Show password'}
       >
         {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
@@ -87,7 +197,7 @@ export function PasswordInput(props: React.InputHTMLAttributes<HTMLInputElement>
 
 export function Terms() {
   return (
-    <p className="mt-4 text-center text-[11px] text-fg-muted">
+    <p className="mt-4 text-[11px] text-fg-muted">
       By proceeding, you accept the{' '}
       <a href="#" className="underline">
         Terms

@@ -3,7 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { Loader2 } from 'lucide-react'
 import { ensureSession, homeFor, resolveSession } from '@/auth'
 import { isSafeRedirect } from '@/lib/utils'
-import { AuthBrand, AuthLayout } from './AuthLayout'
+import { AuthLayout, AuthTitle } from './AuthLayout'
 
 /** Return point for Google sign-in and email-confirmation links. Supabase finishes the sign-in from the URL; then we route by account status. */
 export default function AuthCallbackPage() {
@@ -33,13 +33,13 @@ export default function AuthCallbackPage() {
   }, [error, navigate])
 
   return (
-    <AuthLayout aside={<AuthBrand />}>
+    <AuthLayout>
       {error ? (
         <div role="alert">
-          <h2 className="font-serif text-2xl">Sign-in didn’t complete</h2>
+          <AuthTitle>Sign-in didn’t complete</AuthTitle>
           <p className="mt-2 text-sm text-fg-muted">{error}</p>
-          <Link to="/login" className="mt-5 inline-block text-sm font-medium underline">
-            Back to log in
+          <Link to="/login" className="mt-5 inline-block text-sm font-medium text-primary underline-offset-2 hover:underline">
+            Back to sign in
           </Link>
         </div>
       ) : (

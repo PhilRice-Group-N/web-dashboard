@@ -284,26 +284,6 @@
 .anim-dropdown {
   animation: gv-dropdown-in 160ms var(--ease-out);
 }
-/* In-page step changes (register wizard): re-keyed elements slide/fade in. */
-@keyframes gv-step-in {
-  from {
-    opacity: 0;
-    transform: translateX(12px);
-  }
-}
-@keyframes gv-step-back {
-  from {
-    opacity: 0;
-    transform: translateX(-12px);
-  }
-}
-.anim-step {
-  animation: gv-step-in 280ms var(--ease-out) both;
-}
-.anim-step-back {
-  animation: gv-step-back 280ms var(--ease-out) both;
-}
-
 /* ---------- Landing page demos ---------- */
 section[id] {
   scroll-margin-top: 3.5rem; /* sticky header */
@@ -448,19 +428,11 @@ section[id] {
 ::view-transition-group(app-topbar) {
   animation: none;
 }
-/* The sidebar, auth side panel and phone tab bar are shared between pages: morph, don't fade. */
+/* The sidebar and phone tab bar are shared between pages: morph, don't fade. */
 ::view-transition-group(app-sidebar),
-::view-transition-group(auth-aside),
 ::view-transition-group(app-tabbar) {
   animation-duration: 320ms;
   animation-timing-function: var(--ease-out);
-}
-::view-transition-old(auth-aside),
-::view-transition-new(auth-aside) {
-  animation-duration: 320ms;
-  height: 100%;
-  object-fit: cover;
-  object-position: left top;
 }
 
 @media (prefers-reduced-motion: reduce) {
