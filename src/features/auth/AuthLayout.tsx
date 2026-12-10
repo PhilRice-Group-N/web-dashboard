@@ -10,10 +10,13 @@ export function AuthLayout({ aside, children }: { aside: ReactNode; children: Re
     <div className="flex min-h-dvh flex-col bg-bg lg:grid lg:grid-cols-2">
       {/* Named for view transitions: the panel stays anchored between login/register while the card cross-fades. */}
       <aside className="relative overflow-hidden bg-forest-2 text-forest-fg" style={{ viewTransitionName: 'auth-aside' }}>
-        <div className="flex h-full flex-col gap-6 p-6 sm:p-10 lg:p-14">{aside}</div>
+        <div className="h-full p-6 sm:p-10 lg:p-14">
+          {/* Same max width as the form card, so both halves look even. */}
+          <div className="mx-auto flex h-full w-full max-w-lg flex-col gap-6">{aside}</div>
+        </div>
       </aside>
       <main className="flex flex-1 items-start justify-center px-4 py-8 sm:items-center sm:py-12">
-        <div className="w-full max-w-sm" style={{ viewTransitionName: 'auth-card' }}>
+        <div className="w-full max-w-md lg:max-w-lg" style={{ viewTransitionName: 'auth-card' }}>
           <Link
             to="/"
             className="mb-4 inline-flex size-8 items-center justify-center rounded-md border border-border bg-surface text-fg-muted hover:text-fg"

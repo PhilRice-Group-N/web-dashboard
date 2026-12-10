@@ -173,10 +173,23 @@ function FooterCol({ title, links }: { title: string; links: FooterLink[] }) {
   )
 }
 
-export function Section({ children, className, tone = 'light', id }: { children: ReactNode; className?: string; tone?: 'light' | 'sand' | 'dark'; id?: string }) {
+export function Section({
+  children,
+  className,
+  tone = 'light',
+  id,
+  wide,
+}: {
+  children: ReactNode
+  className?: string
+  tone?: 'light' | 'sand' | 'dark'
+  id?: string
+  /** Wider content area (about 1440 px instead of 1280 px) for text-heavy sections. */
+  wide?: boolean
+}) {
   return (
     <section id={id} className={cn(tone === 'light' && 'bg-surface', tone === 'sand' && 'bg-bg', tone === 'dark' && 'bg-forest-2 text-forest-fg', className)}>
-      <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20">{children}</div>
+      <div className={cn('mx-auto px-4 py-14 sm:px-6 sm:py-20', wide ? 'max-w-[90rem]' : 'max-w-7xl')}>{children}</div>
     </section>
   )
 }
