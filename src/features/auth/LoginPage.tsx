@@ -3,13 +3,13 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { Mail } from 'lucide-react'
 import { AUTH_MODE, AuthProviderError, getProvider, homeFor, resolveSession, startAuth, useSession } from '@/auth'
 import { getMockScenario, MOCK_SCENARIOS, setMockScenario, type MockScenario } from '@/auth/mockProvider'
-import { RiceMacro } from '@/components/illustrations'
 import { Button } from '@/components/ui/button'
-import { FieldError, Input } from '@/components/ui/primitives'
+import { FieldError } from '@/components/ui/primitives'
 import { isSafeRedirect } from '@/lib/utils'
-import { AuthBrand, AuthLayout, GoogleButton, OrDivider, PasswordInput, Terms } from './AuthLayout'
+import { AuthLayout, GoogleButton, IconInput, OrDivider, PasswordInput, Terms } from './AuthLayout'
 
 const schema = z.object({
   email: z.string().email('Enter a valid email address'),
@@ -58,31 +58,9 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthLayout
-      aside={
-        <>
-          <AuthBrand />
-          <div className="lg:mt-10">
-            <h1 className="font-serif text-4xl leading-none sm:text-5xl lg:text-6xl">Welcome back</h1>
-            <p className="mt-4 max-w-md text-sm leading-relaxed text-forest-fg/75">
-              Sign in to review today’s scans, monitor your devices and track chalkiness trends across regions.
-            </p>
-            <ul className="mt-6 hidden space-y-3 text-xs sm:block">
-              {['Per-kernel chalkiness', 'Device status at a glance', 'NCT-aligned quality profiles'].map((t) => (
-                <li key={t} className="flex items-center gap-3">
-                  <span className="size-5 rounded-full bg-gold" /> {t}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className="mt-auto hidden overflow-hidden rounded-xl lg:block">
-            <RiceMacro className="aspect-[2.3/1] w-full" />
-          </div>
-        </>
-      }
-    >
-      <h2 className="font-serif text-2xl">Sign in</h2>
-      <p className="mt-1 text-xs text-fg-muted">Use your GrainVision account to continue.</p>
+    <AuthLayout title="Welcome back" body="Review today’s scans, check your devices and follow chalkiness trends across regions.">
+      <h1 className="text-3xl font-bold tracking-wide uppercase">Sign in</h1>
+      <p className="mt-1.5 text-sm text-fg-muted">Use your GrainVision account to continue.</p>
       {notice === 'expired' && (
         <p className="mt-4 rounded-md bg-gold/15 px-3 py-2 text-xs" role="status">
           Your session expired. Please sign in again.
@@ -92,27 +70,27 @@ export default function LoginPage() {
         <GoogleButton onClick={google} />
       </div>
       <OrDivider />
-      <form onSubmit={handleSubmit((v) => finish(v.email, v.password))} className="space-y-3" noValidate>
+      <form onSubmit={handleSubmit((v) => finish(v.email, v.password))} className="space-y-4" noValidate>
         <div>
-          <Input type="email" autoComplete="email" placeholder="Enter Your Email" aria-label="Email" {...register('email')} />
+          <IconInput icon={Mail} type="email" autoComplete="email" placeholder="Email" aria-label="Email" {...register('email')} />
           <FieldError>{errors.email?.message}</FieldError>
         </div>
         <div>
-          <PasswordInput autoComplete="current-password" placeholder="Enter Password" aria-label="Password" {...register('password')} />
+          <PasswordInput autoComplete="current-password" placeholder="Password" aria-label="Password" {...register('password')} />
           <FieldError>{errors.password?.message}</FieldError>
         </div>
         <div className="text-right">
-          <a href="#" className="text-[11px] text-fg-muted underline">
+          <a href="#" className="text-xs text-fg-muted underline">
             Forgot password?
           </a>
         </div>
         {error && <p className="rounded-md bg-danger/10 px-3 py-2 text-xs text-danger">{error}</p>}
-        <Button type="submit" className="w-full" disabled={isSubmitting}>
-          {isSubmitting ? 'Signing in…' : 'Continue'}
+        <Button type="submit" className="h-11 rounded-full px-9 font-bold tracking-wider uppercase" disabled={isSubmitting}>
+          {isSubmitting ? 'Signing in…' : 'Sign in'}
         </Button>
       </form>
       <Terms />
-      <p className="mt-4 text-center text-xs">
+      <p className="mt-4 text-center text-sm">
         Need an account?{' '}
         <Link to="/register" className="font-medium underline">
           Sign up

@@ -1,17 +1,21 @@
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { Check, Mail, MailCheck } from 'lucide-react'
+import { Check, Mail, MailCheck, User } from 'lucide-react'
 import { z } from 'zod'
 import { AUTH_MODE, AuthProviderError, getProvider, resolveSession, startAuth } from '@/auth'
 import type { createMockProvider } from '@/auth/mockProvider'
 import { Button } from '@/components/ui/button'
-import { FieldError, Input, Label } from '@/components/ui/primitives'
+import { FieldError } from '@/components/ui/primitives'
 import { cn } from '@/lib/utils'
-import { AuthBrand, AuthLayout, GoogleButton, OrDivider, PasswordInput, Terms } from './AuthLayout'
-import { PrototypeParts } from './PrototypeParts'
+import { AuthLayout, GoogleButton, IconInput, OrDivider, PasswordInput, Terms } from './AuthLayout'
 
 type Step = 1 | 2 | 3
+const HEADLINES = [
+  ['Join GrainVision', 'Consistent, kernel-by-kernel chalkiness results from your rice samples.'],
+  ['Nice to meet you', 'Your name helps your administrator recognise you when approving your account.'],
+  ['Almost done', 'Set a password and your sign-up goes to an administrator for approval.'],
+] as const
 const STEPS = ['Account', 'Profile', 'Password'] as const
 
 export function passwordStrength(pw: string) {
@@ -101,22 +105,12 @@ export default function RegisterPage() {
 
   if (sent) {
     return (
-      <AuthLayout
-        aside={
-          <>
-            <AuthBrand />
-            <div className="lg:mt-10">
-              <h1 className="font-serif text-3xl">Almost there</h1>
-              <p className="mt-3 max-w-md text-sm text-forest-fg/75">After you confirm your email, an administrator approves your account and assigns your role.</p>
-            </div>
-          </>
-        }
-      >
+      <AuthLayout title="Almost there" body="After you confirm your email, an administrator approves your account and assigns your role.">
         <div role="status">
           <span className="flex size-10 items-center justify-center rounded-full bg-muted text-fg-muted">
             <MailCheck className="size-5" />
           </span>
-          <h2 className="mt-4 font-serif text-2xl">Check your email</h2>
+          <h1 className="mt-4 text-2xl font-bold tracking-wide uppercase">Check your email</h1>
           <p className="mt-2 text-sm leading-relaxed text-fg-muted">
             We sent a confirmation link to <span className="font-medium text-fg">{email}</span>. Open it to finish creating your account.
           </p>
@@ -136,19 +130,16 @@ export default function RegisterPage() {
     )
   }
 
+  const [title, body] = HEADLINES[step - 1]!
+
   return (
-    <AuthLayout
-      aside={
-        <div key={step} className={cn('flex flex-1 flex-col gap-6', fallbackAnim)}>
-          <Aside step={step} name={`${first} ${last}`.trim()} email={email} />
-        </div>
-      }
-    >
+    <AuthLayout title={title} body={body}>
+      <Stepper step={step} />
       <div key={step} className={fallbackAnim}>
         {step === 1 && (
           <>
-            <h2 className="font-serif text-2xl leading-tight">Create your GrainVision account</h2>
-            <p className="mt-2 text-xs text-fg-muted">Start with your work email. You’ll add your name and a password next. An administrator approves new accounts.</p>
+            <h1 className="text-3xl font-bold tracking-wide uppercase">Sign up</h1>
+            <p className="mt-2 text-sm text-fg-muted">Start with your work email. You’ll add your name and a password next. An administrator approves new accounts.</p>
             <div className="mt-5">
               <GoogleButton label="Sign up with Google" onClick={google} />
             </div>
@@ -160,12 +151,9 @@ export default function RegisterPage() {
               }}
               noValidate
             >
-              <Label htmlFor="email" className="eyebrow">
-                Email address
-              </Label>
-              <Input id="email" type="email" autoComplete="email" placeholder="Enter Your Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <IconInput icon={Mail} id="email" type="email" autoComplete="email" placeholder="Email" aria-label="Email address" value={email} onChange={(e) => setEmail(e.target.value)} />
               <FieldError>{errors.email}</FieldError>
-              <Button type="submit" className="mt-4 w-full">
+              <Button type="submit" className="mt-5 h-11 rounded-full px-9 font-bold tracking-wider uppercase">
                 Continue
               </Button>
             </form>
@@ -187,22 +175,19 @@ export default function RegisterPage() {
             }}
             noValidate
           >
-            <div className="eyebrow">Profile details</div>
-            <h2 className="mt-2 font-serif text-2xl">Tell us about yourself</h2>
-            <p className="mt-2 text-xs text-fg-muted">Your administrator sees this name when approving your account.</p>
+            <h1 className="text-3xl font-bold tracking-wide uppercase">Your name</h1>
+            <p className="mt-2 text-sm text-fg-muted">Your administrator sees this name when approving your account.</p>
             <div className="mt-5 space-y-3">
               <div>
-                <Label htmlFor="first">First Name</Label>
-                <Input id="first" autoComplete="given-name" placeholder="Juan" value={first} onChange={(e) => setFirst(e.target.value)} />
+                <IconInput icon={User} id="first" autoComplete="given-name" placeholder="First name" aria-label="First name" value={first} onChange={(e) => setFirst(e.target.value)} />
                 <FieldError>{errors.first}</FieldError>
               </div>
               <div>
-                <Label htmlFor="last">Last Name</Label>
-                <Input id="last" autoComplete="family-name" placeholder="Dela Cruz" value={last} onChange={(e) => setLast(e.target.value)} />
+                <IconInput icon={User} id="last" autoComplete="family-name" placeholder="Last name" aria-label="Last name" value={last} onChange={(e) => setLast(e.target.value)} />
                 <FieldError>{errors.last}</FieldError>
               </div>
             </div>
-            <Button type="submit" caps className="mt-5 w-full">
+            <Button type="submit" className="mt-5 h-11 rounded-full px-9 font-bold tracking-wider uppercase">
               Continue
             </Button>
             <button type="button" onClick={() => setStep(1)} className="mt-3 w-full text-center text-xs text-fg-muted hover:text-fg">
@@ -219,16 +204,13 @@ export default function RegisterPage() {
             }}
             noValidate
           >
-            <div className="eyebrow">Step 3 of 3</div>
-            <h2 className="mt-2 font-serif text-2xl">Create your password</h2>
-            <p className="mt-2 text-xs text-fg-muted">Use at least 12 characters with upper- and lower-case letters, a number and a symbol.</p>
-            <div className="mt-4 flex items-center gap-2 rounded-lg border border-border bg-muted/60 px-3 py-2.5 text-xs">
+            <h1 className="text-3xl font-bold tracking-wide uppercase">Password</h1>
+            <p className="mt-2 text-sm text-fg-muted">Use at least 12 characters with upper- and lower-case letters, a number and a symbol.</p>
+            <div className="mt-4 flex items-center gap-2 rounded-full border border-border px-4.5 py-2.5 text-xs">
               <Mail className="size-4 text-fg-muted" /> {email || 'user@example.com'}
             </div>
-            <Label htmlFor="pw" className="eyebrow mt-4">
-              Create password
-            </Label>
-            <PasswordInput id="pw" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+            <div className="mt-3" />
+            <PasswordInput id="pw" placeholder="Create password" aria-label="Create password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
             <div className="mt-2 grid grid-cols-4 gap-1.5" aria-hidden>
               {[1, 2, 3, 4].map((i) => (
                 <span key={i} className={cn('h-1 rounded-full', i <= strength.score ? (strength.score >= 3 ? 'bg-grade-2' : 'bg-gold') : 'bg-muted')} />
@@ -239,11 +221,11 @@ export default function RegisterPage() {
             </p>
             <FieldError>{errors.pw}</FieldError>
             {errors.form && <p className="mt-2 rounded-md bg-danger/10 px-3 py-2 text-xs text-danger">{errors.form}</p>}
-            <Button type="submit" caps className="mt-4 w-full" disabled={busy}>
+            <Button type="submit" className="mt-5 h-11 rounded-full px-9 font-bold tracking-wider uppercase" disabled={busy}>
               {busy ? 'Creating account…' : 'Create account'}
             </Button>
             <Terms />
-            <button type="button" onClick={() => setStep(2)} className="mt-2 text-xs text-fg-muted hover:text-fg">
+            <button type="button" onClick={() => setStep(2)} className="mt-3 w-full text-center text-xs text-fg-muted hover:text-fg">
               Go back
             </button>
           </form>
@@ -253,85 +235,19 @@ export default function RegisterPage() {
   )
 }
 
-function Aside({ step, name, email }: { step: Step; name: string; email: string }) {
-  const chips = (
-    <div className="flex flex-wrap gap-2">
+function Stepper({ step }: { step: Step }) {
+  return (
+    <ol className="mb-6 grid grid-cols-3 gap-2">
       {STEPS.map((label, i) => {
-        const n = i + 1
-        const done = n < step
-        const active = n === step
+        const reached = i + 1 <= step
         return (
-          <span
-            key={label}
-            className={cn(
-              'inline-flex h-9 items-center gap-2 rounded-lg px-3 text-[11px] font-semibold tracking-[0.06em] uppercase',
-              done && 'bg-gold text-forest',
-              active && 'bg-primary text-white',
-              !done && !active && 'bg-[#e9e1cf] text-forest',
-            )}
-          >
-            <span
-              className={cn(
-                'flex size-5 items-center justify-center rounded-full text-[10px]',
-                done ? 'bg-forest text-gold' : active ? 'bg-white text-primary' : 'bg-forest text-white',
-              )}
-            >
-              {done ? <Check className="size-3" /> : n}
-            </span>
+          <li key={label} aria-current={i + 1 === step ? 'step' : undefined} className={cn('text-xs', reached ? 'font-semibold text-fg' : 'text-fg-muted')}>
+            <span className={cn('mb-2 block h-1 rounded-full', reached ? 'bg-primary' : 'bg-muted')} aria-hidden />
+            {i + 1 < step && <Check className="mr-1 inline size-3 text-primary" aria-hidden />}
             {label}
-          </span>
+          </li>
         )
       })}
-    </div>
-  )
-
-  return (
-    <>
-      <AuthBrand right={`Step ${step} of 3`} />
-      {step === 1 && (
-        <>
-          {chips}
-          <div>
-            <h1 className="font-serif text-3xl">Create your account</h1>
-            <p className="mt-3 max-w-md text-sm text-forest-fg/75">
-              Sign up once. After an administrator approves you and assigns your role, you can review chalkiness results from your devices.
-            </p>
-          </div>
-          <PrototypeParts className="hidden lg:block" />
-        </>
-      )}
-      {step === 2 && (
-        <>
-          <div>
-            <h1 className="font-serif text-3xl">Tell us about yourself</h1>
-            <p className="mt-3 max-w-md text-sm text-forest-fg/75">Your name helps your administrator recognise you when approving your account.</p>
-          </div>
-          {chips}
-          <PrototypeParts className="hidden lg:block" />
-        </>
-      )}
-      {step === 3 && (
-        <>
-          {chips}
-          <div>
-            <h1 className="font-serif text-3xl">Create a secure password to complete your account.</h1>
-            <p className="mt-3 max-w-md text-sm text-forest-fg/75">Review your details below before finishing.</p>
-          </div>
-          <div className="rounded-xl bg-[#f3ecdc] p-5 text-fg">
-            <div className="eyebrow !text-fg">Personal data</div>
-            <dl className="mt-3 divide-y divide-border text-xs">
-              <div className="flex justify-between py-2.5">
-                <dt className="text-fg-muted">Full name</dt>
-                <dd className="font-semibold">{name || '—'}</dd>
-              </div>
-              <div className="flex justify-between gap-4 py-2.5">
-                <dt className="text-fg-muted">Email address</dt>
-                <dd className="truncate font-semibold">{email || '—'}</dd>
-              </div>
-            </dl>
-          </div>
-        </>
-      )}
-    </>
+    </ol>
   )
 }
