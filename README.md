@@ -12,32 +12,32 @@ npm run dev        # http://localhost:3000
 
 Without a Supabase project configured, sign-in runs in **demo mode**: use any email and any password of 8+ characters, and pick the account type on the login page (Admin, Researcher, Operator, Evaluator, or Awaiting approval / Deactivated / Session expired / Server unavailable). Pages still use mock data while the backend is in progress.
 
-| Script | What it does |
-|---|---|
-| `npm run dev` | Dev server with hot reload |
-| `npm run build` | Typecheck + production build (with PWA service worker) |
-| `npm run preview` | Serve the production build |
-| `npm run typecheck` | TypeScript only |
-| `npm test` | Unit and contract tests (Vitest) |
+| Script              | What it does                                           |
+| ------------------- | ------------------------------------------------------ |
+| `npm run dev`       | Dev server with hot reload                             |
+| `npm run build`     | Typecheck + production build (with PWA service worker) |
+| `npm run preview`   | Serve the production build                             |
+| `npm run typecheck` | TypeScript only                                        |
+| `npm test`          | Unit and contract tests (Vitest)                       |
 
 **Testing on your phone:** run `npm run dev -- --host`, then open the printed network URL on a phone on the same Wi-Fi.
 To test "Add to Home Screen", use `npm run build && npm run preview -- --host`.
 
 ## Pages
 
-| Route | Figma frame |
-|---|---|
-| `/` | landing_page |
-| `/about` | about_us |
-| `/login` | login |
-| `/register` | register, register2, register3 |
-| `/results` | scan_dashboard + preview_drawer |
-| `/scans/:id` | scan_details |
-| `/devices` | devices_item |
-| `/analytics` | dashboard_analytics (+ filter / add-chart panels) |
-| `/test-grading` | test-grading-for-superadmin |
-| `/suggestions` | suggestion-dashboard |
-| `/docs`, `/docs/:slug` | landingpage_docs, documentation |
+| Route                  | Figma frame                                       |
+| ---------------------- | ------------------------------------------------- |
+| `/`                    | landing_page                                      |
+| `/about`               | about_us                                          |
+| `/login`               | login                                             |
+| `/register`            | register, register2, register3                    |
+| `/results`             | scan_dashboard + preview_drawer                   |
+| `/scans/:id`           | scan_details                                      |
+| `/devices`             | devices_item                                      |
+| `/analytics`           | dashboard_analytics (+ filter / add-chart panels) |
+| `/test-grading`        | test-grading-for-superadmin                       |
+| `/suggestions`         | suggestion-dashboard                              |
+| `/docs`, `/docs/:slug` | landingpage_docs, documentation                   |
 
 ## Where things live
 
@@ -59,10 +59,10 @@ The API is [`PhilRice-Group-N/api-server`](https://github.com/PhilRice-Group-N/a
 - Every page calls functions in `src/api/index.ts`; the HTTP client is `src/api/http.ts` (bearer token, backend error envelope → `ApiError`). As endpoints land, replace a function's mock body with a `request()` call — signatures stay the same.
 - Settings (copy `.env.example` to `.env.local` to override):
 
-  | Variable | Default | Meaning |
-  |---|---|---|
-  | `VITE_USE_MOCKS` | `true` | `false` sends pages to the real API |
-  | `VITE_API_BASE_URL` | empty | API origin for deployed builds; empty in dev |
+  | Variable                | Default                 | Meaning                                                              |
+  | ----------------------- | ----------------------- | -------------------------------------------------------------------- |
+  | `VITE_USE_MOCKS`        | `true`                  | `false` sends pages to the real API                                  |
+  | `VITE_API_BASE_URL`     | empty                   | API origin for deployed builds; empty in dev                         |
   | `VITE_API_PROXY_TARGET` | `http://127.0.0.1:8000` | Where the dev server forwards `/v1/*` (no CORS setup needed locally) |
 
 - Run the api-server locally (see its README), then `npm run dev`. The **API** pill in the top bar (dev only) shows Connected / Offline / Degraded, plus **MOCK** while mock data is on.
@@ -71,8 +71,8 @@ The API is [`PhilRice-Group-N/api-server`](https://github.com/PhilRice-Group-N/a
 ## Sign-in and roles
 
 - **Provider:** Supabase Auth (email/password and Google) when `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` are set; otherwise demo mode (`src/auth/mockProvider.ts`).
-- **Who you are** comes from the api-server: after sign-in the dashboard calls `GET /v1/auth/me` (contract `m1-identity`, ADR-007). `403 account_not_provisioned` → *Awaiting approval*, `403 account_inactive` → *Account deactivated*, `401` → one token refresh then *Session expired*, `503` → retry screen (`/account`).
-- **Roles** (assigned by an admin, never by the user): admin, researcher and operator use the dashboard; evaluators only see *Evaluation tasks* (blinded). Page access is in `src/auth/roles.ts`.
+- **Who you are** comes from the api-server: after sign-in the dashboard calls `GET /v1/auth/me` (contract `m1-identity`, ADR-007). `403 account_not_provisioned` → _Awaiting approval_, `403 account_inactive` → _Account deactivated_, `401` → one token refresh then _Session expired_, `503` → retry screen (`/account`).
+- **Roles** (assigned by an admin, never by the user): admin, researcher and operator use the dashboard; evaluators only see _Evaluation tasks_ (blinded). Page access is in `src/auth/roles.ts`.
 - **Contract fixtures** are copied byte-for-byte into `src/auth/__fixtures__/m1-identity/` (source commit in `SOURCE_COMMIT`); `npm test` checks them against `manifest.json` and runs every session case against them. To update, re-copy the files and manifest from `documentation-and-architecture/shared/contracts/m1-identity/`.
 
 ## Mobile
