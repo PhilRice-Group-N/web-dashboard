@@ -13,7 +13,21 @@ const TORN_TOP =
   'M0 28 L0.0 17.6 L16.7 20.3 L33.3 26 L50.0 26 L66.7 22.1 L83.3 20.1 L100.0 23.1 L116.7 14.5 L133.3 13.8 L150.0 7.8 L166.7 2 L183.3 2 L200.0 6.8 L216.7 2 L233.3 2 L250.0 2 L266.7 8.7 L283.3 2 L300.0 2 L316.7 2.9 L333.3 9.8 L350.0 15.5 L366.7 22.1 L383.3 18.1 L400.0 16.6 L416.7 14.0 L433.3 20.9 L450.0 26 L466.7 19.7 L483.3 13.9 L500.0 9.1 L516.7 4.3 L533.3 4.0 L550.0 5.6 L566.7 2 L583.3 2 L600.0 2 L616.7 2 L633.3 3.2 L650.0 11.3 L666.7 14.8 L683.3 15.1 L700.0 17.2 L716.7 20.3 L733.3 12.3 L750.0 19.5 L766.7 24.5 L783.3 26 L800.0 26 L816.7 24.1 L833.3 22.2 L850.0 15.1 L866.7 17.5 L883.3 9.6 L900.0 2 L916.7 2 L933.3 2 L950.0 2 L966.7 2 L983.3 2 L1000.0 2 L1000 28 Z'
 
 /** The home page's botanical background, with a torn panel for the form and a headline beside it. */
-export function AuthLayout({ title, body, children }: { title: string; body: string; children: ReactNode }) {
+
+/** Branding used by account status and callback pages. */
+export function AuthBrand() {
+  return <Logo tone="dark" />
+}
+
+type AuthLayoutProps = {
+  title?: string
+  body?: string
+  aside?: ReactNode
+  children: ReactNode
+}
+
+/** The home page's botanical background, with a torn panel for the form and a headline beside it. */
+export function AuthLayout({ title, body, aside, children }: AuthLayoutProps) {
   return (
     <div className="relative flex min-h-dvh flex-col bg-[#efe9d8] dark:bg-[#1a261f] lg:flex-row lg:items-stretch lg:justify-between lg:pt-10 lg:pl-10">
       {/* Named for view transitions: the background stays put between login/register while the panel cross-fades. */}
@@ -22,25 +36,33 @@ export function AuthLayout({ title, body, children }: { title: string; body: str
       </div>
 
       <div className="relative flex min-h-52 flex-col items-center justify-center px-6 pt-8 pb-3 text-center text-fg lg:order-2 lg:min-h-0 lg:flex-1 lg:px-14 lg:py-14">
-        <p className="max-w-xl text-3xl font-serif text-balance lg:text-6xl">{title}</p>
-        <p className="mt-3 max-w-md text-sm leading-relaxed text-fg-muted lg:text-base">{body}</p>
+        {aside ?? (
+          <>
+            {title && <p className="max-w-xl text-3xl font-serif text-balance lg:text-6xl">{title}</p>}
+            {body && <p className="mt-3 max-w-md text-sm leading-relaxed text-fg-muted lg:text-base">{body}</p>}
+          </>
+        )}
       </div>
 
       <div className="relative flex flex-1 flex-col drop-shadow-2xl lg:w-[30rem] lg:flex-none" style={{ viewTransitionName: 'auth-card' }}>
         <svg viewBox="0 0 1000 28" preserveAspectRatio="none" className="block h-5 w-full fill-surface lg:hidden" aria-hidden>
           <path d={TORN_TOP} />
         </svg>
+
         <svg viewBox="0 0 28 1000" preserveAspectRatio="none" className="absolute inset-y-0 left-full -ml-px hidden h-full w-7 fill-surface lg:block" aria-hidden>
           <path d={TORN_SIDE} />
         </svg>
+
         <main className="-mt-px flex flex-1 flex-col bg-surface px-6 pt-5 pb-8 sm:px-12 lg:mt-0 lg:px-14 lg:pt-8">
           <div className="mx-auto flex w-full max-w-sm flex-1 flex-col">
             <div className="flex items-center justify-between gap-3">
               <Logo tone="dark" />
               <Link to="/" className="inline-flex items-center gap-1.5 rounded text-xs text-fg-muted hover:text-fg">
-                <ArrowLeft className="size-3.5" aria-hidden /> Back to home
+                <ArrowLeft className="size-3.5" aria-hidden />
+                Back to home
               </Link>
             </div>
+
             <div className="my-auto pt-10">{children}</div>
           </div>
         </main>
