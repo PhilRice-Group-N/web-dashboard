@@ -54,12 +54,17 @@ export default function DevicesPage() {
 
   return (
     <>
-      <Topbar title="Fleet directory" subtitle="Monitor devices, regions, and scan activity in one workspace." />
+      <Topbar title="Devices" subtitle="Where each device is, how it is running and what it scanned." />
       <PageBody>
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-          <Kpi label="Total devices" valueClassName={GEIST} value={devices?.length ?? '–'} hint={`${devices?.length ?? 0} devices in fleet directory`} />
-          <Kpi label="Active devices" valueClassName={GEIST} value={active} hint={`${active} device${active === 1 ? '' : 's'} currently active`} />
-          <Kpi label="Scans today" valueClassName={GEIST} value={scansToday} hint={`${scansToday} scans recorded today`} />
+          <Kpi label="Total devices" valueClassName={GEIST} value={devices?.length ?? '–'} hint={devices && `Across ${new Set(devices.map((d) => d.region)).size} regions`} />
+          <Kpi
+            label="Active devices"
+            valueClassName={GEIST}
+            value={active}
+            hint={devices && (devices.length === active ? 'All active' : `${devices.length - active} not active`)}
+          />
+          <Kpi label="Scans today" valueClassName={GEIST} value={scansToday} hint="Across every device" />
           <Kpi
             label="Hottest device"
             valueClassName={GEIST}
@@ -68,8 +73,8 @@ export default function DevicesPage() {
               hottest == null
                 ? 'No device is reporting health'
                 : hottest >= TEMP_WARN
-                  ? `At or above ${TEMP_WARN}°C — check cooling`
-                  : `Below ${TEMP_WARN}°C (Pi 5 throttles at 85°C)`
+                  ? `At or above ${TEMP_WARN}°C. Check the cooling.`
+                  : `Below ${TEMP_WARN}°C. The Pi 5 throttles at 85°C.`
             }
           />
         </div>
@@ -110,7 +115,7 @@ export default function DevicesPage() {
             <Card>
               <CardHeader
                 title="Filters"
-                subtitle="Region select, search, and status filters"
+                subtitle="Narrow the fleet by region, name or status."
                 actions={
                   <>
                     <Chip active={status === 'all'} onClick={() => setStatus('all')}>
@@ -368,7 +373,7 @@ function DeviceDetail({ device, onBack }: { device: Device; onBack: () => void }
         {[
           ['Device ID', device.id],
           ['Region', device.region],
-          ['Last sync', `${fmtFull(device.lastSeen)} · ${timeAgo(device.lastSeen)}`],
+          ['Last sync', `${timeAgo(device.lastSeen)}, ${fmtFull(device.lastSeen)}`],
           ['Registered', fmtDate(device.registeredAt)],
         ].map(([k, v]) => (
           <div key={k} className="rounded-lg bg-surface-2 p-3">
@@ -380,7 +385,7 @@ function DeviceDetail({ device, onBack }: { device: Device; onBack: () => void }
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_300px]">
         <div className="rounded-lg bg-surface-2 p-4">
-          <div className="text-sm font-semibold">Health{!t && ' · Not reported since the device went offline'}</div>
+          <div className="text-sm font-semibold">Health{!t && <span className="ml-2 font-normal text-fg-muted">Not reported since the device went offline.</span>}</div>
           <div className="mt-4 flex flex-wrap items-center gap-6">
             <Ring label="CPU" value={t?.cpu ?? null} />
             <Ring label="Temp" value={t?.temp ?? null} unit="°C" max={85} />

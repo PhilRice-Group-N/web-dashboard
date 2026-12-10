@@ -88,7 +88,7 @@ export function RegionMap({
       {PH_REGIONS.filter((r) => byRegion.has(r.name)).map((r) => {
         const ds = byRegion.get(r.name)!
         const status: DeviceStatus = ds.some((d) => d.status === 'active') ? 'active' : ds.some((d) => d.status === 'maintenance') ? 'maintenance' : 'offline'
-        const label = `${r.name} · ${ds.length}`
+        const label = `${r.name} (${ds.length})`
         const right = r.cx < FOCUS.x + FOCUS.w / 2
         const w = (label.length * 5.4 + 22) * k
         const h = 20 * k

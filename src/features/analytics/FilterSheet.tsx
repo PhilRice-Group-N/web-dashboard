@@ -23,8 +23,8 @@ export function FilterSheet({ open, onOpenChange, devices }: { open: boolean; on
     <Sheet
       open={open}
       onOpenChange={onOpenChange}
-      title="Filter Analytics"
-      description="Configure date, station, and grade filters for this view."
+      title="Filter analytics"
+      description="Choose the dates, stations and grades the charts include."
       footer={
         <div className="space-y-2">
           <Button

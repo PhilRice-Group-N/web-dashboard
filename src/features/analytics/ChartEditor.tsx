@@ -33,11 +33,11 @@ export function ChartEditor({ chart, onClose, filters }: { chart: CustomChart | 
     <Sheet
       open={!!chart}
       onOpenChange={(o) => !o && onClose()}
-      title={isNew ? 'Add Chart' : 'Edit Chart'}
-      description="Configure metric, chart type and granularity."
+      title={isNew ? 'Add chart' : 'Edit chart'}
+      description="Pick the metric, the chart type and how much time each point covers."
       footer={
         <div className="flex items-center justify-between gap-2">
-          <p className="hidden text-[11px] text-fg-muted sm:block">Changes are reflected in the workspace preview.</p>
+          <p className="hidden text-[11px] text-fg-muted sm:block">The preview updates as you change these settings.</p>
           <div className="flex gap-2">
             {!isNew && (
               <Button
@@ -78,7 +78,7 @@ export function ChartEditor({ chart, onClose, filters }: { chart: CustomChart | 
               </option>
             ))}
           </Select>
-          <p className="mt-1 text-[11px] text-fg-muted">The main field used for the chart axis.</p>
+          <p className="mt-1 text-[11px] text-fg-muted">The metric on the main axis.</p>
         </div>
         <div>
           <Label htmlFor="secondary" className="eyebrow">
@@ -94,19 +94,13 @@ export function ChartEditor({ chart, onClose, filters }: { chart: CustomChart | 
                 </option>
               ))}
           </Select>
-          <p className="mt-1 text-[11px] text-fg-muted">Add a second series for comparison or overlay.</p>
+          <p className="mt-1 text-[11px] text-fg-muted">An optional second metric, drawn on the same chart.</p>
         </div>
-        <Choice label="Chart type" hint="Choose the visualization style for this chart card." options={TYPES} value={c.type} onChange={(type) => setC({ ...c, type })} />
-        <Choice
-          label="Time granularity"
-          hint="Set the time bucket used for grouping and rendering."
-          options={GRANS}
-          value={c.granularity}
-          onChange={(granularity) => setC({ ...c, granularity })}
-        />
+        <Choice label="Chart type" hint="How the series is drawn." options={TYPES} value={c.type} onChange={(type) => setC({ ...c, type })} />
+        <Choice label="Time granularity" hint="How much time each point covers." options={GRANS} value={c.granularity} onChange={(granularity) => setC({ ...c, granularity })} />
         <Choice
           label="Aggregation"
-          hint="Define how values are rolled up before plotting."
+          hint="How the values inside each time bucket combine into one point."
           options={AGGS}
           value={c.aggregation}
           onChange={(aggregation) => setC({ ...c, aggregation })}
