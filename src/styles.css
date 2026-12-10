@@ -402,6 +402,20 @@ section[id] {
     transform: translateY(8px);
   }
 }
+/* Docs article leaving: --docs-out moves it up when going down the docs, down when going back up. */
+@keyframes gv-docs-out {
+  to {
+    opacity: 0;
+    transform: translateY(var(--docs-out, -16px));
+  }
+}
+/* Docs article entering: --docs-shift is positive when moving down the docs, negative when moving back up. */
+@keyframes gv-docs-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--docs-shift, 28px));
+  }
+}
 
 ::view-transition-old(root),
 ::view-transition-old(app-main),

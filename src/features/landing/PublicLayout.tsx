@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Menu, X } from 'lucide-react'
+import { Menu, Moon, Sun, X } from 'lucide-react'
+import { useUi } from '@/store'
 import { BRAND } from '@/lib/brand'
 import { homeFor, useCurrentUser } from '@/auth'
 import { cn } from '@/lib/utils'
@@ -15,7 +16,7 @@ const LINKS = [
  * `overlay`: transparent while the page is at the top (sits over the hero), turning solid forest-green once
  * the user scrolls or opens the mobile menu. The page must pull its hero up under the header (-mt-14).
  */
-export function PublicHeader({ tone = 'dark', overlay = false }: { tone?: 'dark' | 'light'; overlay?: boolean }) {
+export function PublicHeader({ tone = 'dark', overlay = false, themeToggle = false }: { tone?: 'dark' | 'light'; overlay?: boolean; themeToggle?: boolean }) {
   const [open, setOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const user = useCurrentUser()
@@ -37,8 +38,8 @@ export function PublicHeader({ tone = 'dark', overlay = false }: { tone?: 'dark'
           clear ? 'bg-transparent text-fg' : dark ? 'bg-forest text-forest-fg shadow-[0_6px_20px_rgba(0,0,0,0.12)]' : 'border-b border-border bg-surface text-fg',
         )}
       >
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6">
-          <Logo tone={dark ? 'light' : 'dark'} />
+        <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 sm:px-6">
+          <Logo tone={dark ? 'light' : 'dark'} className="mr-auto" />
           <nav className="hidden items-center gap-6 text-[11px] font-semibold tracking-[0.08em] uppercase md:flex">
             {LINKS.map((l) => (
               <Link key={l.to} to={l.to} className="opacity-85 hover:opacity-100">
@@ -52,6 +53,7 @@ export function PublicHeader({ tone = 'dark', overlay = false }: { tone?: 'dark'
               {user ? 'Dashboard' : 'Log in'}
             </Link>
           </nav>
+          {themeToggle && <ThemeToggle dark={dark} />}
           <button
             type="button"
             onClick={() => setOpen((o) => !o)}
@@ -79,6 +81,20 @@ export function PublicHeader({ tone = 'dark', overlay = false }: { tone?: 'dark'
         )}
       </header>
     </>
+  )
+}
+
+function ThemeToggle({ dark }: { dark: boolean }) {
+  const { theme, toggleTheme } = useUi()
+  return (
+    <button
+      type="button"
+      onClick={toggleTheme}
+      className={cn('flex size-9 items-center justify-center rounded-md border', dark ? 'border-forest-fg/30' : 'border-fg/25')}
+      aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'}
+    >
+      {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
+    </button>
   )
 }
 
