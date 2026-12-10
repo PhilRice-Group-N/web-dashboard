@@ -44,8 +44,9 @@ const accountStatus = createRoute({
   path: '/account',
   component: lazyRouteComponent(() => import('@/features/auth/AccountStatusPage')),
 })
-const docsIndex = createRoute({ getParentRoute: () => rootRoute, path: '/docs', component: lazyRouteComponent(() => import('@/features/docs/DocsPage')) })
-const docsPage = createRoute({ getParentRoute: () => rootRoute, path: '/docs/$slug', component: lazyRouteComponent(() => import('@/features/docs/DocsPage')) })
+/** One docs layout for /docs and every /docs/$slug, so moving between pages keeps the header and sidebar mounted. */
+const docs = createRoute({ getParentRoute: () => rootRoute, path: '/docs', component: lazyRouteComponent(() => import('@/features/docs/DocsPage')) })
+const docsPage = createRoute({ getParentRoute: () => docs, path: '$slug' })
 
 // ---------- Authenticated app ----------
 const app = createRoute({
@@ -144,8 +145,7 @@ const routeTree = rootRoute.addChildren([
   register,
   authCallback,
   accountStatus,
-  docsIndex,
-  docsPage,
+  docs.addChildren([docsPage]),
   app.addChildren([resultsRoute, scanRoute, devicesRoute, analytics, testGrading, suggestionsRoute, tasks, profile, usersRoute]),
 ])
 
