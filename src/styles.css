@@ -393,13 +393,12 @@ section[id] {
 @keyframes gv-page-out {
   to {
     opacity: 0;
-    transform: translateY(-4px);
   }
 }
 @keyframes gv-page-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
 }
 /* Docs article leaving: --docs-out moves it up when going down the docs, down when going back up. */
@@ -420,12 +419,34 @@ section[id] {
 ::view-transition-old(root),
 ::view-transition-old(app-main),
 ::view-transition-old(auth-card) {
-  animation: gv-page-out 160ms var(--ease-in) both;
+  animation: gv-page-out 180ms var(--ease-in) both;
 }
+/* Starts while the old page is still fading, so the two overlap instead of dipping to the background. */
 ::view-transition-new(root),
 ::view-transition-new(app-main),
 ::view-transition-new(auth-card) {
-  animation: gv-page-in 320ms var(--ease-out) 60ms both;
+  animation: gv-page-in 280ms var(--ease-out) 40ms both;
+}
+/* Pages differ in height: don't morph the content box, or both snapshots get stretched to fit it.
+   Pin each snapshot to the top at its own size and let it fade. */
+::view-transition-group(app-main) {
+  animation: none;
+}
+::view-transition-old(app-main),
+::view-transition-new(app-main) {
+  height: auto;
+  object-fit: none;
+  object-position: top left;
+}
+/* The page header stays in place and only swaps its title. */
+::view-transition-old(app-topbar) {
+  animation: gv-fade-out 160ms var(--ease-in) both;
+}
+::view-transition-new(app-topbar) {
+  animation: gv-fade-in 240ms var(--ease-out) both;
+}
+::view-transition-group(app-topbar) {
+  animation: none;
 }
 /* The sidebar, auth side panel and phone tab bar are shared between pages: morph, don't fade. */
 ::view-transition-group(app-sidebar),
