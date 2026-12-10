@@ -151,7 +151,16 @@ export default function RegisterPage() {
               }}
               noValidate
             >
-              <IconInput icon={Mail} id="email" type="email" autoComplete="email" placeholder="Email" aria-label="Email address" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <IconInput
+                icon={Mail}
+                id="email"
+                type="email"
+                autoComplete="email"
+                placeholder="Email"
+                aria-label="Email address"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
               <FieldError>{errors.email}</FieldError>
               <Button type="submit" className="mt-5 h-11 rounded-full px-9 font-bold tracking-wider uppercase">
                 Continue
@@ -179,7 +188,15 @@ export default function RegisterPage() {
             <p className="mt-2 text-sm text-fg-muted">Your administrator sees this name when approving your account.</p>
             <div className="mt-5 space-y-3">
               <div>
-                <IconInput icon={User} id="first" autoComplete="given-name" placeholder="First name" aria-label="First name" value={first} onChange={(e) => setFirst(e.target.value)} />
+                <IconInput
+                  icon={User}
+                  id="first"
+                  autoComplete="given-name"
+                  placeholder="First name"
+                  aria-label="First name"
+                  value={first}
+                  onChange={(e) => setFirst(e.target.value)}
+                />
                 <FieldError>{errors.first}</FieldError>
               </div>
               <div>
