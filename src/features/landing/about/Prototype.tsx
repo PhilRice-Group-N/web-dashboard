@@ -2,8 +2,8 @@ import { cn } from '@/lib/utils'
 import { Section, SectionHead } from '../PublicLayout'
 import { PARTS } from './parts'
 
-/** 3D model render of the rig (original PNG kept in screenshots/Team/prototype.png). */
-const PROTOTYPE_IMAGE = { src: '/about/prototype.jpg', width: 992, height: 706 }
+/** Interactive three.js model of the rig (source: screenshots/Team/Prototype 3D model). Loads three.js from jsDelivr, so it needs a connection. */
+const PROTOTYPE_MODEL = '/about/prototype-3d.html'
 
 /** Line-art "blueprint" of the capture rig with numbered callouts matching PARTS. Purely illustrative. */
 export function PrototypeBlueprint({ compact = false, className }: { compact?: boolean; className?: string }) {
@@ -18,7 +18,7 @@ export function PrototypeBlueprint({ compact = false, className }: { compact?: b
       </g>
     )
   return (
-    <svg viewBox="0 0 400 300" className={cn('h-full w-full', compact && 'bg-[#1e3326]', className)} role="img" aria-label="Blueprint drawing of the GrainVision capture rig">
+    <svg viewBox="0 0 400 300" className={cn('h-full w-full', compact && 'bg-forest', className)} role="img" aria-label="Blueprint drawing of the GrainVision capture rig">
       {/* blueprint grid */}
       <g stroke={stroke} strokeOpacity="0.08">
         {Array.from({ length: 19 }, (_, i) => (
@@ -74,22 +74,20 @@ export function PrototypeSection() {
       />
       <div className="grid items-start gap-6 lg:grid-cols-[1.3fr_1fr]">
         <figure>
-          <div className="overflow-hidden rounded-2xl bg-[#1f2a36] shadow-lg">
-            <img
-              src={PROTOTYPE_IMAGE.src}
-              width={PROTOTYPE_IMAGE.width}
-              height={PROTOTYPE_IMAGE.height}
-              alt="3D model of the GrainVision capture rig"
-              className="h-auto w-full"
-              loading="lazy"
-            />
-          </div>
-          <figcaption className="mt-2 text-xs text-fg-muted">3D model of the capture rig</figcaption>
+          <iframe
+            src={PROTOTYPE_MODEL}
+            title="Interactive 3D model of the GrainVision capture rig"
+            loading="lazy"
+            className="block h-[26rem] w-full rounded-2xl bg-forest-2 sm:h-[32rem]"
+          />
+          <figcaption className="mt-2 text-xs text-fg-muted">The buttons hide the cover, the Pi and the screen, or pull the assembly apart.</figcaption>
         </figure>
         <ol className="space-y-3">
           {PARTS.map((p) => (
             <li key={p.n} className="flex gap-3">
-              <span className="mt-1.5 size-2 shrink-0 rounded-full bg-gold" aria-hidden />
+              <span className="w-4 shrink-0 font-serif text-sm text-fg-muted tabular-nums" aria-hidden>
+                {p.n}
+              </span>
               <div>
                 <div className="text-sm font-semibold">{p.label}</div>
                 <p className="text-xs leading-relaxed text-fg-muted">{p.body}</p>

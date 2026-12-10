@@ -141,7 +141,7 @@ const PAGE_NAME: Record<GuardedPage, string> = {
   '/scans': 'Scan detail',
   '/devices': 'Devices',
   '/analytics': 'Analytics',
-  '/test-grading': 'Test Grading',
+  '/test-grading': 'Test grading',
   '/suggestions': 'Suggestions',
   '/tasks': 'Evaluation tasks',
   '/profile': 'Profile',

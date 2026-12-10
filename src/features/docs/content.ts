@@ -98,7 +98,7 @@ export const DOCS: DocPage[] = [
         'Results: every measured sample, and the scan detail for one sample.',
         'Devices: the fleet directory, with status and health per device.',
         'Analytics: chalkiness and estimated grade charts, model comparison and a report export.',
-        'Test Grading: a three-step upload of image pairs (sample data for now).',
+        'Test grading: a three-step upload of image pairs (sample data for now).',
         'Suggestions: ideas for the team (coming later).',
         'Evaluation tasks: the evaluator’s page (a placeholder for now).',
         'Users: approving sign-ups and managing people (admins only).',
@@ -248,10 +248,10 @@ export const DOCS: DocPage[] = [
   {
     slug: 'test-grading',
     section: 'Using the dashboard',
-    title: 'Test Grading',
+    title: 'Test grading',
     lede: 'Upload image pairs without running the device.',
     blocks: [
-      p('Admins, researchers and operators can open Test Grading.'),
+      p('Admins, researchers and operators can open Test grading.'),
       steps(
         'Describe the session: the device and operator it belongs to, a session name and the rice variety.',
         'Add the image pairs, one RGB and one NIR image each.',

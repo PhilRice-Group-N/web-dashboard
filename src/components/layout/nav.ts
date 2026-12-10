@@ -16,7 +16,7 @@ export const NAV: NavItem[] = [
   { to: '/results', label: 'Results', icon: BarChart3, mobileTab: true },
   { to: '/devices', label: 'Devices', icon: Cpu, mobileTab: true },
   { to: '/analytics', label: 'Analytics', icon: Leaf, mobileTab: true },
-  { to: '/test-grading', label: 'Test Grading', icon: ClipboardCheck },
+  { to: '/test-grading', label: 'Test grading', icon: ClipboardCheck },
   { to: '/suggestions', label: 'Suggestions', icon: Lightbulb, mobileTab: true },
   { to: '/tasks', label: 'Evaluation tasks', icon: ClipboardList, mobileTab: true },
   { to: '/users', label: 'Users', icon: UsersRound, section: 'admin' },

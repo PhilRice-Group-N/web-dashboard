@@ -3,13 +3,13 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Calendar, ChevronLeft, ChevronRight, Cpu, Download, Layers, Search } from 'lucide-react'
 import { HIGH_CHALK_PCT, getResultsSummary, listDevices, listScans } from '@/api'
-import type { ResultsQuery, Scan } from '@/api/types'
+import type { ResultsQuery, Scan, ScanStatus } from '@/api/types'
 import { PageBody, Topbar } from '@/components/layout/AppShell'
-import { ChalkPct, GradeBadge, PendingGrade, StatusBadge } from '@/components/grade'
+import { ChalkPct, GradeBadge, PendingGrade } from '@/components/grade'
 import { Button } from '@/components/ui/button'
-import { Badge, Card, EmptyState, Input, Kpi, QueryError, Select, Skeleton, Tabs } from '@/components/ui/primitives'
+import { Card, EmptyState, Figure, Input, QueryError, Select, Skeleton, SummaryBand, Tabs } from '@/components/ui/primitives'
 import { FACTOR_LABEL, GRADE_LABEL } from '@/lib/grading'
-import { downloadFile, fmtDateTime, shortId, toCsv } from '@/lib/utils'
+import { cn, downloadFile, fmtDateTime, shortId, toCsv } from '@/lib/utils'
 import { useUi } from '@/store'
 import { ScanPreview } from './ScanPreview'
 
@@ -72,24 +72,7 @@ export default function ResultsPage() {
     <>
       <Topbar title="Results" subtitle="Chalkiness results from every device in your fleet." />
       <PageBody>
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-          <Kpi label="Scans today" value={summary?.scansToday ?? '–'}>
-            <Badge tone="neutral" className="mt-2">
-              {summary ? (summary.scansDelta === 0 ? '— No change' : `${summary.scansDelta > 0 ? '▲' : '▼'} ${Math.abs(summary.scansDelta)} vs yesterday`) : '…'}
-            </Badge>
-          </Kpi>
-          <Kpi
-            label="Avg chalky kernels"
-            value={summary?.avgChalkyPct != null ? <ChalkPct pct={summary.avgChalkyPct} className="font-normal" /> : '–'}
-            hint={summary ? `Last 7 days · ${summary.recentRuns} runs` : undefined}
-          />
-          <Kpi label="Mean R_chalk" value={summary?.meanRChalk != null ? summary.meanRChalk.toFixed(3) : '–'} hint="Chalky area ÷ kernel area, last 7 days" />
-          <Kpi label="Online devices" value={summary ? `${summary.online} / ${summary.totalDevices}` : '–'}>
-            <Badge tone={summary && summary.online === summary.totalDevices ? 'green' : 'gold'} dot className="mt-2">
-              {summary && summary.online === summary.totalDevices ? 'All online' : `${summary ? summary.totalDevices - summary.online : 0} not active`}
-            </Badge>
-          </Kpi>
-        </div>
+        <Summary summary={summary} />
 
         <Card>
           <div className="border-b border-border px-3 pt-3 sm:px-4">
@@ -104,7 +87,7 @@ export default function ResultsPage() {
                   label: (
                     <>
                       Needs attention
-                      {summary && <span className="rounded-full bg-danger px-1.5 text-[10px] text-white">{summary.attentionCount}</span>}
+                      {summary && <span className="text-danger tabular-nums">{summary.attentionCount}</span>}
                     </>
                   ),
                 },
@@ -150,13 +133,13 @@ export default function ResultsPage() {
                 >
                   <option value="all">Any chalkiness</option>
                   <option value="low">Under 5% chalky</option>
-                  <option value="mid">5–{HIGH_CHALK_PCT}% chalky</option>
+                  <option value="mid">5 to {HIGH_CHALK_PCT}% chalky</option>
                   <option value="high">{HIGH_CHALK_PCT}%+ chalky</option>
                 </Select>
               </label>
               <DateRange from={from} to={to} onChange={(f, t) => (setFrom(f), setTo(t))} />
             </div>
-            <Button size="sm" caps className="sm:ml-auto" onClick={exportCsv} disabled={!scans?.length}>
+            <Button size="sm" className="sm:ml-auto" onClick={exportCsv} disabled={!scans?.length}>
               <Download /> Export
             </Button>
           </div>
@@ -181,9 +164,9 @@ export default function ResultsPage() {
               <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-xs">
                   <thead>
-                    <tr className="border-y border-border bg-surface-2 text-left">
-                      {['Status', 'Chalky', 'Mean R_chalk', 'Est. PNS grade', 'Model', 'Device', 'Operator', 'Rice variety', 'Captured'].map((h) => (
-                        <th key={h} className="eyebrow px-4 py-3 font-semibold whitespace-nowrap">
+                    <tr className="border-y border-border text-left text-fg-muted">
+                      {['Chalky kernels', 'Mean R_chalk', 'Est. PNS grade', 'Status', 'Model', 'Device', 'Operator', 'Rice variety', 'Captured'].map((h) => (
+                        <th key={h} className="px-4 py-2.5 font-medium whitespace-nowrap first:pl-5">
                           {h}
                         </th>
                       ))}
@@ -198,17 +181,15 @@ export default function ResultsPage() {
                         onKeyDown={(e) => e.key === 'Enter' && setPreview(s)}
                         className="cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-surface-2 focus:bg-surface-2"
                       >
-                        <td className="px-4 py-3">
-                          <StatusBadge status={s.status} />
-                        </td>
-                        <td className="px-4 py-3 text-sm">{s.chalk ? <ChalkPct pct={s.chalk.count_chalky_pct} /> : <PendingGrade status={s.status} />}</td>
+                        <td className="py-3 pr-4 pl-5 text-sm">{s.chalk ? <ChalkCell pct={s.chalk.count_chalky_pct} /> : <PendingGrade status={s.status} />}</td>
                         <td className="px-4 py-3 tabular-nums">{s.chalk ? s.chalk.mean_r_chalk.toFixed(3) : '—'}</td>
                         <td className="px-4 py-3" title={s.limitingFactor ? `Limited by ${FACTOR_LABEL[s.limitingFactor].toLowerCase()}` : undefined}>
                           {s.grade ? <GradeBadge grade={s.grade} est short /> : <span className="text-fg-muted">—</span>}
                         </td>
                         <td className="px-4 py-3">
-                          <Badge tone="outline">{s.model.config}</Badge>
+                          <StatusText status={s.status} />
                         </td>
+                        <td className="px-4 py-3 font-medium">{s.model.config}</td>
                         <td className="px-4 py-3 font-mono text-fg-muted" title={deviceName[s.deviceId]}>
                           {shortId(s.deviceId)}
                         </td>
@@ -225,30 +206,23 @@ export default function ResultsPage() {
                 {rows.map((s) => (
                   <li key={s.id}>
                     <button type="button" onClick={() => setPreview(s)} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-surface-2">
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {s.chalk ? (
-                            <span className="text-sm">
-                              <ChalkPct pct={s.chalk.count_chalky_pct} /> <span className="text-[11px] text-fg-muted">chalky</span>
-                            </span>
-                          ) : (
-                            <PendingGrade status={s.status} />
-                          )}
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {s.chalk ? <ChalkCell pct={s.chalk.count_chalky_pct} /> : <PendingGrade status={s.status} />}
                           {s.grade && <GradeBadge grade={s.grade} est short />}
-                          {s.status !== 'graded' && <StatusBadge status={s.status} />}
                         </div>
-                        <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-fg-muted">
-                          <span>{fmtDateTime(s.capturedAt)}</span>
-                          <span>·</span>
-                          <span>{deviceName[s.deviceId] ?? shortId(s.deviceId)}</span>
-                          <span>·</span>
-                          <span>{s.operator}</span>
-                          {s.chalk && (
+                        <div className="text-xs text-fg-muted">
+                          {deviceName[s.deviceId] ?? shortId(s.deviceId)}, {s.operator}
+                          {s.status !== 'graded' && (
                             <>
-                              <span>·</span>
-                              <span>R {s.chalk.mean_r_chalk.toFixed(3)}</span>
+                              {', '}
+                              <StatusText status={s.status} />
                             </>
                           )}
+                        </div>
+                        <div className="text-xs text-fg-muted tabular-nums">
+                          {fmtDateTime(s.capturedAt)}
+                          {s.chalk && <span className="ml-3">R_chalk {s.chalk.mean_r_chalk.toFixed(3)}</span>}
                         </div>
                       </div>
                       <ChevronRight className="size-4 text-fg-muted" />
@@ -267,6 +241,58 @@ export default function ResultsPage() {
 }
 
 const PAGE_SIZE = 15
+
+type Summary = Awaited<ReturnType<typeof getResultsSummary>>
+
+/** The fleet at a glance: the 7-day chalky share leads, the rest reads as a ledger beside it. */
+function Summary({ summary }: { summary?: Summary }) {
+  const offline = summary ? summary.totalDevices - summary.online : 0
+  const delta = summary?.scansDelta ?? 0
+  const scansNote = !summary ? undefined : delta === 0 ? 'Same as yesterday' : `${Math.abs(delta)} ${delta > 0 ? 'more' : 'fewer'} than yesterday`
+  return (
+    <SummaryBand
+      label="Chalky kernels, last 7 days"
+      value={summary?.avgChalkyPct != null ? <ChalkPct pct={summary.avgChalkyPct} className="font-normal" /> : <span className="text-fg-muted">–</span>}
+      note={summary && `Across ${summary.recentRuns} runs. A kernel counts as chalky at R_chalk 0.50 or more.`}
+    >
+      <Figure label="Mean R_chalk" value={summary?.meanRChalk != null ? summary.meanRChalk.toFixed(3) : '–'} note="Chalky area ÷ kernel area" />
+      <Figure label="Scans today" value={summary?.scansToday ?? '–'} note={scansNote} />
+      <Figure
+        label="Devices online"
+        value={summary ? `${summary.online} of ${summary.totalDevices}` : '–'}
+        note={summary ? offline === 0 ? 'All online' : <span className="text-warning">{offline} not active</span> : undefined}
+      />
+    </SummaryBand>
+  )
+}
+
+/** Chalky share with a bar on a 0–20% scale; the tick marks the needs-attention line. */
+function ChalkCell({ pct }: { pct: number }) {
+  const SCALE = 20
+  return (
+    <span className="inline-flex items-center gap-3">
+      <ChalkPct pct={pct} className="w-12 text-right" />
+      <span className="relative h-1.5 w-16 rounded-full bg-muted" aria-hidden>
+        <span className="absolute inset-y-0 left-0 rounded-full bg-current opacity-70" style={{ width: `${Math.min(pct / SCALE, 1) * 100}%`, color: chalkTone(pct) }} />
+        <span className="absolute -inset-y-1 w-px bg-fg-muted" style={{ left: `${(HIGH_CHALK_PCT / SCALE) * 100}%` }} />
+      </span>
+    </span>
+  )
+}
+
+const chalkTone = (pct: number) => (pct < 5 ? 'var(--grade-2)' : pct < HIGH_CHALK_PCT ? 'var(--gold)' : 'var(--danger)')
+
+const STATUS_TEXT: Record<ScanStatus, { label: string; className: string }> = {
+  graded: { label: 'Graded', className: 'text-fg-muted' },
+  pending: { label: 'Pending', className: 'text-warning' },
+  processing: { label: 'Processing', className: 'text-info' },
+  failed: { label: 'Failed', className: 'text-danger font-medium' },
+}
+
+function StatusText({ status }: { status: ScanStatus }) {
+  const s = STATUS_TEXT[status]
+  return <span className={cn('whitespace-nowrap', s.className)}>{s.label}</span>
+}
 
 function Pagination({ page, pageCount, total, onChange }: { page: number; pageCount: number; total: number; onChange: (p: number) => void }) {
   const start = (page - 1) * PAGE_SIZE + 1
@@ -309,7 +335,7 @@ function Pagination({ page, pageCount, total, onChange }: { page: number; pageCo
 
 function DateRange({ from, to, onChange }: { from: string; to: string; onChange: (from: string, to: string) => void }) {
   const [open, setOpen] = useState(false)
-  const label = from || to ? `${from || '…'} → ${to || '…'}` : 'Date range'
+  const label = from || to ? `${from || 'Any'} to ${to || 'today'}` : 'Date range'
   return (
     <div className="relative">
       <button
@@ -322,7 +348,7 @@ function DateRange({ from, to, onChange }: { from: string; to: string; onChange:
         <span className="truncate">{label}</span>
       </button>
       {open && (
-        <div className="absolute top-11 right-0 z-20 w-64 space-y-2 rounded-lg border border-border bg-surface p-3 shadow-xl sm:left-0">
+        <div className="absolute top-11 right-0 z-20 w-64 space-y-2 rounded-lg border border-border bg-surface p-3 shadow-md sm:left-0">
           <label className="block text-[11px] text-fg-muted">
             From
             <Input type="date" value={from} onChange={(e) => onChange(e.target.value, to)} className="mt-1 h-9 text-xs" />

@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { onAnchor } from '../hooks'
 import { Section } from '../PublicLayout'
 import { RESEARCH } from './research'
@@ -23,61 +23,63 @@ function Cited({ text }: { text: string }) {
   )
 }
 
-/** About page: the study's title, research problem, objectives and references. */
+/** One ruled row of the research front matter: the label in the margin, the content at reading measure. */
+function Row({ label, children, as: Label = 'h3' }: { label: string; children: ReactNode; as?: 'h3' | 'p' }) {
+  return (
+    <div className="grid gap-3 border-t border-forest-fg/15 py-8 sm:py-10 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
+      <Label className="text-sm text-gold lg:pt-1.5">{label}</Label>
+      <div className="min-w-0">{children}</div>
+    </div>
+  )
+}
+
+/** About page: the study's title, research problem, objectives and references, set like a thesis's front matter. */
 export function ResearchDesign() {
   return (
-    <Section tone="dark" id="research" wide>
-      <div className="mb-10 max-w-6xl">
-        <div className="eyebrow mb-3 !text-gold">Research design</div>
-        <h2 className="font-serif text-2xl leading-snug sm:text-3xl lg:text-[2.1rem]">{RESEARCH.title}</h2>
-      </div>
+    <Section tone="dark" id="research">
+      <Row label="Thesis title" as="p">
+        <h2 className="max-w-5xl font-serif text-3xl leading-[1.15] text-balance [overflow-wrap:break-word] sm:text-4xl lg:text-[2.75rem]">{RESEARCH.title}</h2>
+      </Row>
 
-      <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
-        <div>
-          <h3 className="font-serif text-xl text-gold">Research problem</h3>
-          <div className="mt-4 space-y-4 text-sm leading-relaxed text-forest-fg/85">
-            {RESEARCH.problem.map((para, i) => (
-              <p key={i}>
-                <Cited text={para} />
-              </p>
-            ))}
-          </div>
+      <Row label="Research problem">
+        <div className="max-w-[68ch] space-y-5 text-base leading-relaxed text-forest-fg/85">
+          {RESEARCH.problem.map((para, i) => (
+            <p key={i}>
+              <Cited text={para} />
+            </p>
+          ))}
         </div>
+      </Row>
 
-        <div>
-          <h3 className="font-serif text-xl text-gold">Objectives</h3>
-          <div className="mt-4 rounded-xl border border-white/10 bg-forest p-5">
-            <div className="text-[11px] font-semibold tracking-[0.12em] text-forest-fg/60 uppercase">General objective</div>
-            <p className="mt-2 font-serif text-lg leading-relaxed">{RESEARCH.generalObjective}</p>
-          </div>
-          <div className="mt-5 text-[11px] font-semibold tracking-[0.12em] text-forest-fg/60 uppercase">Specific objectives</div>
-          <ol className="mt-3 space-y-3">
-            {RESEARCH.specificObjectives.map((o) => (
-              <li key={o.code} className="flex gap-3 text-sm leading-relaxed text-forest-fg/85">
-                <span className="mt-0.5 h-6 shrink-0 rounded-md bg-gold px-2 text-[11px] leading-6 font-bold text-forest">{o.code}</span>
-                <span>{o.text}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </div>
+      <Row label="Objectives">
+        <p className="text-sm text-forest-fg/60">General objective</p>
+        <p className="mt-2 max-w-[44ch] font-serif text-2xl leading-snug sm:text-[1.75rem]">{RESEARCH.generalObjective}</p>
+        <p className="mt-10 text-sm text-forest-fg/60">Specific objectives</p>
+        <ol className="mt-3 max-w-[68ch]">
+          {RESEARCH.specificObjectives.map((o) => (
+            <li key={o.code} className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-2 border-t border-forest-fg/10 py-4 first:border-0 first:pt-0">
+              <span className="font-serif text-lg leading-snug text-gold">{o.code}</span>
+              <span className="text-base leading-relaxed text-forest-fg/85">{o.text}</span>
+            </li>
+          ))}
+        </ol>
+      </Row>
 
-      <div className="mt-10 border-t border-white/10 pt-5">
-        <div className="text-[11px] font-semibold tracking-[0.12em] text-forest-fg/60 uppercase">References</div>
-        <ol className="mt-2 space-y-1 text-xs text-forest-fg/70">
+      <Row label="References">
+        <ol className="max-w-[80ch] space-y-3 text-sm text-forest-fg/70">
           {RESEARCH.references.map((r) => (
-            <li key={r.n} id={`ref-${r.n}`} className="flex scroll-mt-24 gap-3 leading-relaxed">
-              <span className="shrink-0 tabular-nums">[{r.n}]</span>
+            <li key={r.n} id={`ref-${r.n}`} className="grid scroll-mt-24 grid-cols-[2rem_minmax(0,1fr)] leading-relaxed">
+              <span className="tabular-nums">[{r.n}]</span>
               <span className="min-w-0">
                 {r.text} Available:{' '}
-                <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-gold [overflow-wrap:anywhere] underline-offset-2 hover:underline">
+                <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-gold [overflow-wrap:anywhere] underline underline-offset-2 hover:no-underline">
                   {r.url}
                 </a>
               </span>
             </li>
           ))}
         </ol>
-      </div>
+      </Row>
     </Section>
   )
 }

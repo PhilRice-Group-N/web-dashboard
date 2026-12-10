@@ -36,7 +36,7 @@ export function ScanPreview({ scan, onClose }: { scan: Scan | null; onClose: () 
           </div>
           {scan.chalk ? (
             <div>
-              <div className="eyebrow mb-1">Chalkiness · threshold {CHALKY_THRESHOLD.toFixed(2)}</div>
+              <div className="mb-1 text-xs text-fg-muted">Chalkiness at the {CHALKY_THRESHOLD.toFixed(2)} threshold</div>
               <div className="flex items-end gap-5">
                 <div>
                   <ChalkPct pct={scan.chalk.count_chalky_pct} className="font-serif text-4xl font-normal" />
@@ -75,7 +75,7 @@ export function ScanPreview({ scan, onClose }: { scan: Scan | null; onClose: () 
                   )
                 })}
               </div>
-              <p className="mt-2 text-[11px] text-fg-muted">By kernel count from images — not an official grade.</p>
+              <p className="mt-2 text-[11px] text-fg-muted">By kernel count from images. It is not an official grade.</p>
             </div>
           )}
           <div>
@@ -86,7 +86,7 @@ export function ScanPreview({ scan, onClose }: { scan: Scan | null; onClose: () 
                 ['Operator', scan.operator],
                 ['Captured', fmtDateTime(scan.capturedAt)],
                 ['Rice variety', scan.variety ?? '—'],
-                ['Model', `${scan.model.config} · ${MODEL_CONFIG[scan.model.config]}`],
+                ['Model', `${scan.model.config}, ${MODEL_CONFIG[scan.model.config]}`],
                 ['Image pairs', scan.pairs || '—'],
               ].map(([k, v]) => (
                 <div key={k} className="flex justify-between py-2">

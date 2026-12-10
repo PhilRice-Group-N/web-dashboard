@@ -38,7 +38,7 @@ export default function TestGradingPage() {
 
   return (
     <>
-      <Topbar title="Test Grading" subtitle="Upload image pairs to validate grading without a device." />
+      <Topbar title="Test grading" subtitle="Upload image pairs to validate grading without a device." />
       <PageBody>
         <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr] xl:items-start">
           <div className="space-y-4">
@@ -69,13 +69,13 @@ export default function TestGradingPage() {
             </Card>
 
             <Card>
-              <CardHeader title="Test Grading" subtitle="Describe the session so results are traceable in Results and Analytics." />
+              <CardHeader title="Session" subtitle="Name the session so you can find its results later in Results and Analytics." />
               <div className="grid gap-3 px-4 pb-5 sm:grid-cols-2 sm:px-5">
                 <Field label="Device">
                   <Select value={deviceId} onChange={(e) => setDeviceId(e.target.value)} aria-label="Device">
                     {devices?.map((d) => (
                       <option key={d.id} value={d.id}>
-                        {d.name} — {d.region} ({d.id.slice(0, 8)}…)
+                        {d.name}, {d.region} ({d.id.slice(0, 8)})
                       </option>
                     ))}
                   </Select>
@@ -154,11 +154,11 @@ export default function TestGradingPage() {
                 <EmptyState title={submit.isPending ? 'Analysing…' : 'No result yet'} body="Submit image pairs to see the chalky %, mean R_chalk and the estimated PNS grade." />
               ) : (
                 <div className="rounded-lg bg-surface-2 p-4">
-                  <span className="eyebrow">Chalkiness · threshold 0.50</span>
+                  <span className="text-xs text-fg-muted">Chalkiness at the 0.50 threshold</span>
                   <div className="mt-1 flex items-end gap-5">
                     <ChalkPct pct={result.chalk!.count_chalky_pct} className="font-serif text-4xl font-normal" />
                     <div className="pb-1 text-xs text-fg-muted">
-                      mean R_chalk <b className="text-fg tabular-nums">{result.chalk!.mean_r_chalk.toFixed(3)}</b> · {result.chalk!.kernel_count} kernels
+                      mean R_chalk <b className="text-fg tabular-nums">{result.chalk!.mean_r_chalk.toFixed(3)}</b> across {result.chalk!.kernel_count} kernels
                     </div>
                   </div>
                   <div className="eyebrow mt-5">Estimated PNS grade</div>
@@ -240,7 +240,7 @@ function Dropzone({ label, file, onFile }: { label: string; file: File | null; o
         <>
           <img src={url} alt={label} className="absolute inset-0 h-full w-full object-cover opacity-80" />
           <span className="relative rounded bg-black/60 px-2 py-1 text-[11px] text-white">
-            {label} · {file!.name}
+            {label}: {file!.name}
           </span>
         </>
       ) : (
@@ -257,7 +257,7 @@ function Dropzone({ label, file, onFile }: { label: string; file: File | null; o
 }
 
 function SubmitError({ error }: { error: unknown }) {
-  const info = describeError(error, 'Test Grading')
+  const info = describeError(error, 'Test grading')
   // Validation problems (e.g. a missing NIR image) read better with the server's own message.
   return <ErrorState title="Submission failed" body={info.requestId ? `${info.body} (Request ID: ${info.requestId})` : info.body} />
 }

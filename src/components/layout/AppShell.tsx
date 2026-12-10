@@ -123,7 +123,7 @@ export function Topbar({ title, subtitle, breadcrumb, actions }: { title: string
   const canSearch = !!user && canAccess(user.role, '/results')
 
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-bg/90 pt-[env(safe-area-inset-top)] backdrop-blur">
+    <header className="sticky top-0 z-30 border-b border-border bg-bg/90 pt-[env(safe-area-inset-top)] backdrop-blur" style={{ viewTransitionName: 'app-topbar' }}>
       <div className="flex h-16 items-center gap-3 px-4 sm:px-6">
         {/* On desktop the collapse toggle lives inside the sidebar; phones/tablets need a menu button here to open the drawer. */}
         {compact && (
