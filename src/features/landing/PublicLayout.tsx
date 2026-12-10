@@ -95,7 +95,7 @@ export function PublicHeader({
   )
 }
 
-function ThemeToggle({ dark }: { dark: boolean }) {
+export function ThemeToggle({ dark }: { dark: boolean }) {
   const { theme, toggleTheme } = useUi()
   return (
     <button

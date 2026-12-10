@@ -8,7 +8,7 @@ import { getMockScenario, MOCK_SCENARIOS, setMockScenario, type MockScenario } f
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/primitives'
 import { isSafeRedirect } from '@/lib/utils'
-import { AuthIntro, AuthLayout, AuthTitle, Field, GoogleButton, inputClass, IntroPanel, Notice, OrDivider, PasswordInput, Terms } from './AuthLayout'
+import { AuthAside, AuthLayout, AuthTitle, Field, GoogleButton, inputClass, Notice, OrDivider, PasswordInput, Terms } from './AuthLayout'
 
 const schema = z.object({
   email: z.string().email('Enter a valid email address'),
@@ -65,23 +65,21 @@ export default function LoginPage() {
   return (
     <AuthLayout
       tabs
-      intro={
-        <AuthIntro eyebrow="GrainVision dashboard" title="Welcome back." body="Sign in to review chalkiness results, scans and estimated PNS grades from your GrainVision rig.">
-          <IntroPanel>
-            <dl className="space-y-4">
-              {HIGHLIGHTS.map(([t, b]) => (
-                <div key={t}>
-                  <dt className="font-serif text-lg text-gold">{t}</dt>
-                  <dd className="mt-0.5 text-xs leading-relaxed text-forest-fg/75">{b}</dd>
-                </div>
-              ))}
-            </dl>
-          </IntroPanel>
-        </AuthIntro>
+      aside={
+        <AuthAside title="Welcome back." body="Sign in to review chalkiness results, scans and estimated PNS grades from your GrainVision rig.">
+          <dl className="space-y-4">
+            {HIGHLIGHTS.map(([t, b]) => (
+              <div key={t}>
+                <dt className="font-serif text-lg text-gold">{t}</dt>
+                <dd className="mt-0.5 text-xs leading-relaxed text-forest-fg/75">{b}</dd>
+              </div>
+            ))}
+          </dl>
+        </AuthAside>
       }
       corner={
         AUTH_MODE === 'mock' && (
-          <details className="mx-4 mb-4 rounded-xl border border-dashed border-border bg-surface text-[11px] text-fg-muted shadow-[0_10px_30px_rgba(30,51,38,0.12)] sm:fixed sm:right-4 sm:bottom-4 sm:z-30 sm:m-0 sm:max-w-72">
+          <details className="w-full max-w-md rounded-xl border border-dashed border-border bg-surface text-[11px] text-fg-muted shadow-[0_10px_30px_rgba(30,51,38,0.12)] sm:fixed sm:right-4 sm:bottom-4 sm:z-30 sm:m-0 sm:max-w-72">
             <summary className="flex min-h-11 cursor-pointer items-center px-3 font-semibold tracking-[0.08em] text-fg uppercase">Demo mode</summary>
             <div className="px-3 pb-3">
               <label htmlFor="mock-scenario" className="font-semibold text-fg">

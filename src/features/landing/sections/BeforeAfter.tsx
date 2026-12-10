@@ -13,17 +13,19 @@ export function BeforeAfter() {
   const labels = [...new Set(DEMO_KERNELS.map((k) => kernelLabel(k, DEMO_WHOLE)))]
 
   return (
-    <Section tone="sand">
+    // Dark band: the capture is shot on black, so the slider reads like a lightbox here and breaks up the light sections around it.
+    <Section tone="dark">
       <div className="grid items-center gap-10 lg:grid-cols-[1fr_1.3fr]">
         <div>
           <SectionHead
+            dark
             eyebrow="See what the model sees"
             title="Every kernel, accounted for"
             body="Drag the handle to compare the raw capture with the model’s output. Each kernel is outlined and classed, and rice kernels get a chalky ratio (R_chalk) — the share of the kernel that is chalky."
           />
           <ul className="flex flex-wrap gap-2">
             {labels.map((l) => (
-              <li key={l} className="flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 text-[11px] capitalize">
+              <li key={l} className="flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] capitalize">
                 <span className="size-2 rounded-sm" style={{ background: LABEL_COLOR[l] }} /> {l}
               </li>
             ))}

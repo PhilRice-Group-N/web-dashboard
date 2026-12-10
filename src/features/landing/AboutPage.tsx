@@ -20,7 +20,7 @@ const PARTNERS = [
 export default function AboutPage() {
   return (
     <div className="min-h-dvh bg-bg">
-      <PublicHeader tone="light" />
+      <PublicHeader wide />
       <section className="bg-bg">
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1fr_1.2fr] md:py-20">
           <div>

@@ -20,7 +20,7 @@ export function GradeCalculator() {
   const result = gradeSample(values)
 
   return (
-    <Section id="grader">
+    <Section id="grader" tone="sand">
       <SectionHead
         eyebrow="Try the grader · estimated PNS/BAFS 290:2025 grade"
         title="The strictest factor decides the grade"

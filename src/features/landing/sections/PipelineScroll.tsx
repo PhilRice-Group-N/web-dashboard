@@ -111,19 +111,23 @@ const STEPS: Step[] = [
   },
 ]
 
+/** Spans only, so it can sit inside the step buttons. */
 function StepText({ step, active = true }: { step: Step; active?: boolean }) {
   return (
-    <div className={cn('transition-opacity duration-300', active ? 'opacity-100' : 'opacity-35')}>
-      <div className="eyebrow flex items-center gap-2">
+    <span className={cn('block transition-opacity duration-300', active ? 'opacity-100' : 'opacity-40 group-hover:opacity-70')}>
+      <span className="eyebrow flex items-center gap-2">
         <span className="rounded bg-muted px-1.5 py-0.5 text-fg">{step.n}</span> {step.label}
-      </div>
-      <div className="mt-2 flex items-center gap-2 font-serif text-xl">
+      </span>
+      <span className="mt-2 flex items-center gap-2 font-serif text-xl">
         <step.icon className="size-4" /> {step.title}
-      </div>
-      <p className="mt-1.5 max-w-md text-sm leading-relaxed text-fg-muted">{step.body}</p>
-    </div>
+      </span>
+      <span className="mt-1.5 block max-w-md text-sm leading-relaxed text-fg-muted">{step.body}</span>
+    </span>
   )
 }
+
+/** Scroll height each step gets on desktop. */
+const STEP_VH = 70
 
 const HEAD = (
   <SectionHead
@@ -175,25 +179,35 @@ export function PipelineScroll() {
   }
 
   const active = Math.min(STEPS.length - 1, Math.floor(progress * STEPS.length))
+  /** Jump to a step: scroll to just inside its slice of the section. */
+  const goTo = (i: number) => {
+    const el = ref.current
+    if (!el) return
+    const total = el.offsetHeight - window.innerHeight
+    const top = el.getBoundingClientRect().top + window.scrollY
+    window.scrollTo({ top: top + ((i + 0.15) / STEPS.length) * total, behavior: 'smooth' })
+  }
   return (
-    <section id="how" ref={ref} className="relative bg-surface" style={{ height: `${STEPS.length * 85 + 40}vh` }}>
+    <section id="how" ref={ref} className="relative bg-surface" style={{ height: `${STEPS.length * STEP_VH + 40}vh` }}>
       <div className="sticky top-14 flex h-[calc(100svh-3.5rem)] items-center">
         <div className="mx-auto grid w-full max-w-7xl items-center gap-12 px-6 md:grid-cols-[1fr_1.1fr]">
           <div>
             {HEAD}
-            <div className="space-y-6 border-l-2 border-border pl-5">
+            <ol className="space-y-6 border-l-2 border-border pl-5">
               {STEPS.map((st, i) => (
-                <div key={st.n} className="relative">
+                <li key={st.n} className="relative">
                   <span
                     className={cn(
                       'absolute top-1 -left-[27px] size-3 rounded-full border-2 transition-colors duration-300',
                       i <= active ? 'border-primary bg-primary' : 'border-border bg-surface',
                     )}
                   />
-                  <StepText step={st} active={i === active} />
-                </div>
+                  <button type="button" onClick={() => goTo(i)} aria-current={i === active ? 'step' : undefined} className="group block w-full rounded-md text-left">
+                    <StepText step={st} active={i === active} />
+                  </button>
+                </li>
               ))}
-            </div>
+            </ol>
             <div className="mt-6 h-1 w-full max-w-md overflow-hidden rounded-full bg-muted">
               <div className="h-full rounded-full bg-primary transition-[width] duration-150" style={{ width: `${progress * 100}%` }} />
             </div>

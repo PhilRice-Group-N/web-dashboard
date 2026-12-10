@@ -27,12 +27,10 @@ export default function LandingPage() {
       <section className="dark relative -mt-14 flex min-h-[100svh] items-center overflow-hidden bg-[#1a261f] pt-14">
         {/* The hero is always dark-themed (`dark` above) so its text stays readable on the photo. */}
         <img src="/landing/terraces.webp" alt="" className="absolute inset-0 size-full object-cover" fetchPriority="high" />
-        {/* Brand forest tint over the photo at 20%, plus a forest fade behind the text so it stays readable on the bright terraces. */}
+        {/* Brand forest over the whole photo at 20%, edge to edge. */}
         <div className="absolute inset-0 bg-[#1e3326]/20" aria-hidden />
-        <div
-          className="absolute inset-0 bg-gradient-to-b from-[#1e3326]/70 via-[#1e3326]/40 to-transparent md:bg-gradient-to-r md:from-[#1e3326]/80 md:via-[#1e3326]/35 md:to-transparent"
-          aria-hidden
-        />
+        {/* Short fade under the transparent header, so the logo and menu stay readable where the photo is bright (phones crop to the terraces). */}
+        <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#1e3326]/60 to-transparent" aria-hidden />
         <a
           href="#how"
           onClick={onAnchor}
@@ -43,12 +41,14 @@ export default function LandingPage() {
           <ChevronDown className="size-4 animate-bounce" />
         </a>
         <div className="relative mx-auto grid w-full max-w-7xl items-center gap-10 px-4 pt-8 pb-16 sm:px-6 md:grid-cols-[1fr_1.05fr] lg:gap-16">
-          <div>
+          <div className="relative isolate">
+            {/* Soft shadow behind the copy only, so it stays readable on the bright terraces without darkening the photo. */}
+            <div className="absolute -inset-x-12 -inset-y-10 -z-10 rounded-[50%] bg-[#1e3326]/60 blur-3xl" aria-hidden />
             <div className="eyebrow anim-hero-in mb-4">RGB-NIR · Chalkiness · NCT &amp; PNS/BAFS 290:2025</div>
             <h1 className="anim-hero-in font-serif text-[2.85rem] leading-[0.95] tracking-tight text-fg sm:text-[3.5625rem] lg:text-[4.275rem]" style={{ animationDelay: '80ms' }}>
               Automated Rice Quality Analysis
             </h1>
-            <p className="anim-hero-in mt-5 max-w-md text-[0.83rem] leading-relaxed text-fg-muted" style={{ animationDelay: '160ms' }}>
+            <p className="anim-hero-in mt-5 max-w-md text-[0.83rem] leading-relaxed text-fg/85" style={{ animationDelay: '160ms' }}>
               Measure chalkiness kernel by kernel with a low-cost RGB-NIR edge device — consistent, objective results for seed testing and quality labs, with an estimated PNS grade
               alongside.
             </p>

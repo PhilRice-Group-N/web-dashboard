@@ -1,37 +1,39 @@
 import { useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Check, Eye, EyeOff } from 'lucide-react'
-import { BotanicalPattern } from '@/components/illustrations'
-import { Card, Input } from '@/components/ui/primitives'
-import { PublicHeader } from '@/features/landing/PublicLayout'
+import { Logo } from '@/components/layout/Logo'
+import { Input } from '@/components/ui/primitives'
+import { ThemeToggle } from '@/features/landing/PublicLayout'
 import { cn } from '@/lib/utils'
 
 /**
- * Auth pages share the public site's look: the forest header, the landing hero's sand + botanical backdrop,
- * a serif intro on the left (desktop only) and the form on a standard card.
- * Without `intro` the card is centred (account status, callback).
+ * Auth pages have no navbar. The landing hero's terrace photo fills the page under the same 20% forest tint,
+ * and one card holds everything: the form (with the logo back to the site and the theme toggle) and, from md up,
+ * a forest welcome panel (`aside`) to its right. Without `aside` the card is a single narrow column
+ * (account status, callback, check your email).
  */
-export function AuthLayout({ children, intro, tabs = false, corner }: { children: ReactNode; intro?: ReactNode; tabs?: boolean; corner?: ReactNode }) {
+export function AuthLayout({ children, aside, tabs = false, corner }: { children: ReactNode; aside?: ReactNode; tabs?: boolean; corner?: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col bg-bg">
-      <PublicHeader themeToggle />
-      <section className="relative flex flex-1 items-center overflow-hidden bg-[#efe9d8] dark:bg-[#1a261f]">
-        <BotanicalPattern className="absolute inset-0 h-full w-full text-[#a9b48a] opacity-60 dark:text-[#3a5040]" />
-        <div
-          className={cn(
-            'relative mx-auto grid w-full max-w-7xl items-center gap-12 px-4 py-8 sm:px-6 sm:py-14',
-            intro ? 'lg:grid-cols-[1fr_minmax(0,28rem)] lg:gap-16' : 'justify-items-center',
-          )}
-        >
-          {intro && <div className="anim-hero-in hidden max-w-xl lg:block">{intro}</div>}
-          <div className="w-full max-w-md justify-self-center lg:justify-self-end" style={{ viewTransitionName: 'auth-card' }}>
-            <Card className="p-5 shadow-[0_30px_60px_-24px_rgba(20,35,26,0.35)] sm:p-7">
-              {tabs && <AuthTabs />}
-              {children}
-            </Card>
+    <div className="relative isolate flex min-h-dvh flex-col items-center justify-center gap-4 overflow-hidden bg-[#1a261f] px-3 py-6 sm:px-6 sm:py-10">
+      <img src="/landing/terraces.webp" alt="" className="absolute inset-0 -z-10 size-full object-cover" fetchPriority="high" />
+      <div className="absolute inset-0 -z-10 bg-[#1e3326]/20" aria-hidden />
+      <div
+        className={cn(
+          'grid w-full overflow-hidden rounded-2xl border border-white/10 bg-surface shadow-[0_40px_80px_-30px_rgba(8,14,10,0.7)]',
+          aside ? 'max-w-[58rem] md:grid-cols-[1fr_1fr]' : 'max-w-md',
+        )}
+        style={{ viewTransitionName: 'auth-card' }}
+      >
+        <div className="p-5 sm:p-8 lg:p-10">
+          <div className="mb-6 flex items-center justify-between gap-3">
+            <Logo tone="dark" />
+            <ThemeToggle dark={false} />
           </div>
+          {tabs && <AuthTabs />}
+          {children}
         </div>
-      </section>
+        {aside && <div className="hidden bg-forest-2 p-8 text-forest-fg md:flex md:flex-col md:justify-center lg:p-10 dark:bg-forest">{aside}</div>}
+      </div>
       {/* Outside the card, so `fixed` is relative to the viewport. */}
       {corner}
     </div>
@@ -40,7 +42,7 @@ export function AuthLayout({ children, intro, tabs = false, corner }: { children
 
 const tab = 'flex h-9 flex-1 items-center justify-center rounded-md text-[11px] font-semibold tracking-[0.08em] uppercase transition-colors'
 
-/** Sign in / Sign up switch at the top of the card. */
+/** Sign in / Sign up switch at the top of the form. */
 function AuthTabs() {
   return (
     <nav className="mb-6 flex gap-1 rounded-lg bg-muted p-1" aria-label="Account">
@@ -58,21 +60,15 @@ function AuthTabs() {
   )
 }
 
-/** Left column on desktop: same eyebrow + serif headline pairing as the landing hero. */
-export function AuthIntro({ eyebrow, title, body, children }: { eyebrow: string; title: string; body: string; children?: ReactNode }) {
+/** Content of the forest welcome panel: serif headline, a line of context, then the page's own details. */
+export function AuthAside({ title, body, children }: { title: string; body: string; children?: ReactNode }) {
   return (
     <>
-      <div className="eyebrow mb-4">{eyebrow}</div>
-      <h2 className="font-serif text-5xl leading-[0.95] tracking-tight text-fg xl:text-6xl">{title}</h2>
-      <p className="mt-5 max-w-md text-sm leading-relaxed text-fg-muted">{body}</p>
-      {children && <div className="mt-8">{children}</div>}
+      <h2 className="font-serif text-4xl leading-[0.95] tracking-tight lg:text-5xl">{title}</h2>
+      <p className="mt-4 max-w-sm text-sm leading-relaxed text-forest-fg/75">{body}</p>
+      {children && <div className="mt-8 border-t border-white/10 pt-6">{children}</div>}
     </>
   )
-}
-
-/** Forest panel for the intro column, like the landing page's stats band. */
-export function IntroPanel({ children }: { children: ReactNode }) {
-  return <div className="max-w-md rounded-2xl bg-forest-2 p-5 text-forest-fg shadow-[0_30px_60px_-20px_rgba(20,35,26,0.45)] sm:p-6">{children}</div>
 }
 
 export function AuthTitle({ children, sub }: { children: ReactNode; sub?: ReactNode }) {

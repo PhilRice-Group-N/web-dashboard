@@ -9,7 +9,7 @@ import type { createMockProvider } from '@/auth/mockProvider'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/primitives'
 import { cn } from '@/lib/utils'
-import { AuthIntro, AuthLayout, AuthTitle, Field, GoogleButton, inputClass, IntroPanel, Notice, OrDivider, PasswordInput, Terms, Track } from './AuthLayout'
+import { AuthAside, AuthLayout, AuthTitle, Field, GoogleButton, inputClass, Notice, OrDivider, PasswordInput, Terms, Track } from './AuthLayout'
 
 export function passwordStrength(pw: string) {
   let score = 0
@@ -119,17 +119,14 @@ export default function RegisterPage() {
   return (
     <AuthLayout
       tabs
-      intro={
-        <AuthIntro
-          eyebrow="New account"
+      aside={
+        <AuthAside
           title="Join GrainVision."
           body="Sign up with your name and email. An administrator approves each account and assigns your role: researcher, operator or evaluator."
         >
-          <IntroPanel>
-            <div className="mb-4 text-[10px] font-semibold tracking-[0.12em] text-gold uppercase">How access works</div>
-            <Track stage={1} dark />
-          </IntroPanel>
-        </AuthIntro>
+          <p className="mb-4 font-serif text-lg text-gold">How access works</p>
+          <Track stage={1} dark />
+        </AuthAside>
       }
     >
       <AuthTitle sub="An administrator approves new accounts and assigns your role.">Sign up</AuthTitle>
