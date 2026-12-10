@@ -126,6 +126,33 @@ export function Kpi({
   )
 }
 
+/** Page summary: one lead figure set large, the supporting figures as a ledger beside it (Results, Analytics). */
+export function SummaryBand({ label, value, note, children }: { label: string; value: ReactNode; note?: ReactNode; children: ReactNode }) {
+  return (
+    <section aria-label="Summary" className="grid gap-6 border-b border-border pb-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:items-end lg:gap-10">
+      <div>
+        <p className="text-sm text-fg-muted">{label}</p>
+        <p className="mt-1 font-serif text-6xl leading-none tracking-tight sm:text-7xl">{value}</p>
+        <p className="mt-2 min-h-5 text-sm text-fg-muted">{note}</p>
+      </div>
+      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-border">{children}</dl>
+    </section>
+  )
+}
+
+/** One entry in a SummaryBand ledger. */
+export function Figure({ label, value, note }: { label: string; value: ReactNode; note?: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 sm:block sm:px-6 sm:first:pl-0 sm:last:pr-0">
+      <dt className="text-sm text-fg-muted">{label}</dt>
+      <dd className="min-w-0 text-right sm:mt-1 sm:text-left">
+        <span className="font-serif text-3xl leading-none tabular-nums">{value}</span>
+        {note && <span className="mt-1 block text-xs text-fg-muted">{note}</span>}
+      </dd>
+    </div>
+  )
+}
+
 export function EmptyState({ title, body, icon, className }: { title: string; body?: string; icon?: ReactNode; className?: string }) {
   return (
     <div className={cn('rounded-lg bg-surface-2 p-6 text-center', className)}>
