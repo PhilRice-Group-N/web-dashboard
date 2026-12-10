@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { Clock, Loader2, ServerCrash, ShieldOff } from 'lucide-react'
 import { homeFor, resolveSession, signOut, useSession } from '@/auth'
 import { Button } from '@/components/ui/button'
-import { AuthBrand, AuthLayout } from './AuthLayout'
+import { AuthLayout, AuthTitle, Track } from './AuthLayout'
 
 /**
  * Shown when someone is signed in but can't use the dashboard:
@@ -55,36 +55,31 @@ export default function AccountStatusPage() {
           : null
 
   return (
-    <AuthLayout
-      aside={
-        <>
-          <AuthBrand />
-          <div className="lg:mt-10">
-            <h1 className="font-serif text-4xl leading-none sm:text-5xl">Your account</h1>
-            <p className="mt-4 max-w-md text-sm leading-relaxed text-forest-fg/75">
-              New accounts are approved by a GrainVision administrator, who also assigns each person’s role.
-            </p>
-          </div>
-        </>
-      }
-    >
+    <AuthLayout>
       {!view ? (
         <div className="flex justify-center py-8 text-fg-muted">
           <Loader2 className="size-5 animate-spin" aria-label="Loading" />
         </div>
       ) : (
         <div role="status">
-          <span className="flex size-10 items-center justify-center rounded-full bg-muted text-fg-muted">{view.icon}</span>
-          <h2 className="mt-4 font-serif text-2xl">{view.title}</h2>
+          <span className="flex size-11 items-center justify-center rounded-xl bg-muted text-primary">{view.icon}</span>
+          <div className="mt-4">
+            <AuthTitle>{view.title}</AuthTitle>
+          </div>
           {'email' in state && state.email && <p className="mt-1 truncate text-xs font-medium">{state.email}</p>}
           <p className="mt-3 text-sm leading-relaxed text-fg-muted">{view.body}</p>
+          {state.status === 'pending' && (
+            <div className="mt-6">
+              <Track stage={3} />
+            </div>
+          )}
           <div className="mt-6 flex flex-col gap-2">
             {view.action && (
-              <Button onClick={recheck} disabled={checking}>
+              <Button caps className="h-11 justify-center" onClick={recheck} disabled={checking}>
                 {checking ? 'Checking…' : view.action}
               </Button>
             )}
-            <Button variant="outline" onClick={leave}>
+            <Button variant="outline" className="h-11 justify-center" onClick={leave}>
               Sign out
             </Button>
           </div>

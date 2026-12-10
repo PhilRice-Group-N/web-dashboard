@@ -1,22 +1,15 @@
 import { useState } from 'react'
-import { flushSync } from 'react-dom'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { Check, Mail, MailCheck, User } from 'lucide-react'
+import { useForm, useWatch } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { Check, Circle, MailCheck } from 'lucide-react'
 import { z } from 'zod'
 import { AUTH_MODE, AuthProviderError, getProvider, resolveSession, startAuth } from '@/auth'
 import type { createMockProvider } from '@/auth/mockProvider'
 import { Button } from '@/components/ui/button'
-import { FieldError } from '@/components/ui/primitives'
+import { Input } from '@/components/ui/primitives'
 import { cn } from '@/lib/utils'
-import { AuthLayout, GoogleButton, IconInput, OrDivider, PasswordInput, Terms } from './AuthLayout'
-
-type Step = 1 | 2 | 3
-const HEADLINES = [
-  ['Join GrainVision', 'Consistent, kernel-by-kernel chalkiness results from your rice samples.'],
-  ['Nice to meet you', 'Your name helps your administrator recognise you when approving your account.'],
-  ['Almost done', 'Set a password and your sign-up goes to an administrator for approval.'],
-] as const
-const STEPS = ['Account', 'Profile', 'Password'] as const
+import { AuthIntro, AuthLayout, AuthTitle, Field, GoogleButton, inputClass, IntroPanel, Notice, OrDivider, PasswordInput, Terms, Track } from './AuthLayout'
 
 export function passwordStrength(pw: string) {
   let score = 0
@@ -27,102 +20,89 @@ export function passwordStrength(pw: string) {
   return { score, label: ['Too short', 'Weak password', 'Fair password', 'Good password', 'Strong password'][score]! }
 }
 
+const schema = z.object({
+  first: z.string().trim().min(1, 'Required'),
+  last: z.string().trim().min(1, 'Required'),
+  email: z.string().email('Enter a valid email address'),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters')
+    .refine((pw) => passwordStrength(pw).score >= 2, 'Add one of the extras listed below.'),
+})
+type Values = z.infer<typeof schema>
+
 export default function RegisterPage() {
   const navigate = useNavigate()
-  const [step, setStepRaw] = useState<Step>(1)
-  const [back, setBack] = useState(false)
-  // Animate wizard steps with the same view transition as page navigations (card morphs to its new height).
-  // Browsers without the API get a keyed slide-in instead.
-  const setStep = (n: Step) => {
-    const update = () => {
-      setBack(n < step)
-      setStepRaw(n)
-    }
-    if (typeof document.startViewTransition === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      document.startViewTransition(() => flushSync(update))
-    } else update()
-  }
-  const fallbackAnim = typeof document.startViewTransition === 'function' ? '' : back ? 'anim-step-back' : 'anim-step'
-  const [email, setEmail] = useState('')
-  const [first, setFirst] = useState('')
-  const [last, setLast] = useState('')
-  const [pw, setPw] = useState('')
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  const [busy, setBusy] = useState(false)
-  /** Sign-up accepted; the user must confirm their email before a session exists. */
-  const [sent, setSent] = useState(false)
-  const strength = passwordStrength(pw)
+  const [error, setError] = useState<string | null>(null)
+  /** Set once sign-up is accepted and the user must confirm their email before a session exists. */
+  const [sentTo, setSentTo] = useState<string | null>(null)
+  const {
+    register,
+    handleSubmit,
+    control,
+    formState: { errors, isSubmitting },
+  } = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { first: '', last: '', email: '', password: '' } })
+  const password = useWatch({ control, name: 'password' })
 
-  const next1 = () => {
-    const r = z.string().email().safeParse(email)
-    if (!r.success) return setErrors({ email: 'Enter a valid email address' })
-    setErrors({})
-    setStep(2)
-  }
-  const next2 = () => {
-    const e: Record<string, string> = {}
-    if (!first.trim()) e.first = 'Required'
-    if (!last.trim()) e.last = 'Required'
-    setErrors(e)
-    if (!Object.keys(e).length) setStep(3)
-  }
-  const submit = async () => {
-    if (strength.score < 2) return setErrors({ pw: 'Use at least 8 characters with a mix of letters, numbers and symbols.' })
-    setBusy(true)
-    setErrors({})
+  const submit = async ({ first, last, email, password }: Values) => {
     try {
+      setError(null)
       await startAuth()
-      const { needsEmailConfirmation } = await getProvider().signUp({ email, password: pw, displayName: `${first.trim()} ${last.trim()}` })
+      const { needsEmailConfirmation } = await getProvider().signUp({ email, password, displayName: `${first} ${last}` })
       if (needsEmailConfirmation) {
-        setSent(true)
+        setSentTo(email)
       } else {
         // New accounts have no role until an admin approves them, so this lands on "Awaiting approval".
         await resolveSession()
         navigate({ to: '/account' })
       }
     } catch (e) {
-      setErrors({ form: e instanceof AuthProviderError ? e.message : 'Could not create your account. Please try again.' })
-    } finally {
-      setBusy(false)
+      setError(e instanceof AuthProviderError ? e.message : 'Could not create your account. Please try again.')
     }
   }
 
   const google = async () => {
     try {
+      setError(null)
       await startAuth()
       await getProvider().signInWithGoogle(`${location.origin}/auth/callback`)
     } catch (e) {
-      setErrors({ email: e instanceof AuthProviderError ? e.message : 'Google sign-up failed. Please try again.' })
+      setError(e instanceof AuthProviderError ? e.message : 'Google sign-up failed. Please try again.')
     }
   }
 
   /** Development only: stands in for clicking the confirmation link in the email. */
   const simulateConfirm = async () => {
-    ;(getProvider() as ReturnType<typeof createMockProvider>).confirmEmail(email)
+    ;(getProvider() as ReturnType<typeof createMockProvider>).confirmEmail(sentTo!)
     await resolveSession()
     navigate({ to: '/account' })
   }
 
-  if (sent) {
+  if (sentTo) {
     return (
-      <AuthLayout title="Almost there" body="After you confirm your email, an administrator approves your account and assigns your role.">
+      <AuthLayout>
         <div role="status">
-          <span className="flex size-10 items-center justify-center rounded-full bg-muted text-fg-muted">
+          <span className="flex size-11 items-center justify-center rounded-xl bg-muted text-primary">
             <MailCheck className="size-5" />
           </span>
-          <h1 className="mt-4 text-2xl font-bold tracking-wide uppercase">Check your email</h1>
+          <div className="mt-4">
+            <AuthTitle>Check your email</AuthTitle>
+          </div>
           <p className="mt-2 text-sm leading-relaxed text-fg-muted">
-            We sent a confirmation link to <span className="font-medium text-fg">{email}</span>. Open it to finish creating your account.
+            We sent a confirmation link to <span className="font-medium break-all text-fg">{sentTo}</span>. Open it to finish creating your account.
           </p>
+          <div className="mt-6">
+            <Track stage={2} />
+          </div>
           {AUTH_MODE === 'mock' && (
-            <Button variant="outline" className="mt-5 w-full" onClick={simulateConfirm}>
+            <Button variant="outline" className="mt-5 h-11 w-full justify-center" onClick={simulateConfirm}>
               Simulate confirming the email (demo)
             </Button>
           )}
-          <p className="mt-5 text-center text-xs">
+          <p className="mt-5 text-sm">
             Already confirmed?{' '}
-            <Link to="/login" className="font-medium underline">
-              Log in
+            <Link to="/login" className="font-medium text-primary underline-offset-2 hover:underline">
+              Sign in
             </Link>
           </p>
         </div>
@@ -130,141 +110,75 @@ export default function RegisterPage() {
     )
   }
 
-  const [title, body] = HEADLINES[step - 1]!
+  const text = (name: 'first' | 'last' | 'email', label: string, autoComplete: string, type = 'text') => (
+    <Field id={name} label={label} error={errors[name]?.message}>
+      <Input id={name} type={type} autoComplete={autoComplete} className={inputClass} aria-invalid={!!errors[name]} aria-describedby={`${name}-error`} {...register(name)} />
+    </Field>
+  )
 
   return (
-    <AuthLayout title={title} body={body}>
-      <Stepper step={step} />
-      <div key={step} className={fallbackAnim}>
-        {step === 1 && (
-          <>
-            <h1 className="text-3xl font-bold tracking-wide uppercase">Sign up</h1>
-            <p className="mt-2 text-sm text-fg-muted">Start with your work email. You’ll add your name and a password next. An administrator approves new accounts.</p>
-            <div className="mt-5">
-              <GoogleButton label="Sign up with Google" onClick={google} />
-            </div>
-            <OrDivider />
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                next1()
-              }}
-              noValidate
-            >
-              <IconInput
-                icon={Mail}
-                id="email"
-                type="email"
-                autoComplete="email"
-                placeholder="Email"
-                aria-label="Email address"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-              <FieldError>{errors.email}</FieldError>
-              <Button type="submit" className="mt-5 h-11 rounded-full px-9 font-bold tracking-wider uppercase">
-                Continue
-              </Button>
-            </form>
-            <Terms />
-            <p className="mt-3 text-center text-xs">
-              Already a user?{' '}
-              <Link to="/login" className="font-medium underline">
-                Log in
-              </Link>
-            </p>
-          </>
-        )}
-
-        {step === 2 && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              next2()
-            }}
-            noValidate
-          >
-            <h1 className="text-3xl font-bold tracking-wide uppercase">Your name</h1>
-            <p className="mt-2 text-sm text-fg-muted">Your administrator sees this name when approving your account.</p>
-            <div className="mt-5 space-y-3">
-              <div>
-                <IconInput
-                  icon={User}
-                  id="first"
-                  autoComplete="given-name"
-                  placeholder="First name"
-                  aria-label="First name"
-                  value={first}
-                  onChange={(e) => setFirst(e.target.value)}
-                />
-                <FieldError>{errors.first}</FieldError>
-              </div>
-              <div>
-                <IconInput icon={User} id="last" autoComplete="family-name" placeholder="Last name" aria-label="Last name" value={last} onChange={(e) => setLast(e.target.value)} />
-                <FieldError>{errors.last}</FieldError>
-              </div>
-            </div>
-            <Button type="submit" className="mt-5 h-11 rounded-full px-9 font-bold tracking-wider uppercase">
-              Continue
-            </Button>
-            <button type="button" onClick={() => setStep(1)} className="mt-3 w-full text-center text-xs text-fg-muted hover:text-fg">
-              Go back
-            </button>
-          </form>
-        )}
-
-        {step === 3 && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              submit()
-            }}
-            noValidate
-          >
-            <h1 className="text-3xl font-bold tracking-wide uppercase">Password</h1>
-            <p className="mt-2 text-sm text-fg-muted">Use at least 12 characters with upper- and lower-case letters, a number and a symbol.</p>
-            <div className="mt-4 flex items-center gap-2 rounded-full border border-border px-4.5 py-2.5 text-xs">
-              <Mail className="size-4 text-fg-muted" /> {email || 'user@example.com'}
-            </div>
-            <div className="mt-3" />
-            <PasswordInput id="pw" placeholder="Create password" aria-label="Create password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
-            <div className="mt-2 grid grid-cols-4 gap-1.5" aria-hidden>
-              {[1, 2, 3, 4].map((i) => (
-                <span key={i} className={cn('h-1 rounded-full', i <= strength.score ? (strength.score >= 3 ? 'bg-grade-2' : 'bg-gold') : 'bg-muted')} />
-              ))}
-            </div>
-            <p className="mt-1 text-[11px] text-fg-muted" aria-live="polite">
-              {pw ? strength.label : ' '}
-            </p>
-            <FieldError>{errors.pw}</FieldError>
-            {errors.form && <p className="mt-2 rounded-md bg-danger/10 px-3 py-2 text-xs text-danger">{errors.form}</p>}
-            <Button type="submit" className="mt-5 h-11 rounded-full px-9 font-bold tracking-wider uppercase" disabled={busy}>
-              {busy ? 'Creating account…' : 'Create account'}
-            </Button>
-            <Terms />
-            <button type="button" onClick={() => setStep(2)} className="mt-3 w-full text-center text-xs text-fg-muted hover:text-fg">
-              Go back
-            </button>
-          </form>
-        )}
-      </div>
+    <AuthLayout
+      tabs
+      intro={
+        <AuthIntro
+          eyebrow="New account"
+          title="Join GrainVision."
+          body="Sign up with your name and email. An administrator approves each account and assigns your role: researcher, operator or evaluator."
+        >
+          <IntroPanel>
+            <div className="mb-4 text-[10px] font-semibold tracking-[0.12em] text-gold uppercase">How access works</div>
+            <Track stage={1} dark />
+          </IntroPanel>
+        </AuthIntro>
+      }
+    >
+      <AuthTitle sub="An administrator approves new accounts and assigns your role.">Sign up</AuthTitle>
+      <form onSubmit={handleSubmit(submit)} className="mt-5 space-y-3" noValidate>
+        <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
+          {text('first', 'First name', 'given-name')}
+          {text('last', 'Last name', 'family-name')}
+        </div>
+        {text('email', 'Email', 'email', 'email')}
+        <Field id="password" label="Password" error={errors.password?.message}>
+          <PasswordInput id="password" autoComplete="new-password" aria-invalid={!!errors.password} aria-describedby="password-error password-rules" {...register('password')} />
+        </Field>
+        <PasswordRules password={password} />
+        {error && <Notice>{error}</Notice>}
+        <Button type="submit" caps className="h-11 w-full justify-center" disabled={isSubmitting}>
+          {isSubmitting ? 'Creating account…' : 'Create account'}
+        </Button>
+      </form>
+      <OrDivider />
+      <GoogleButton label="Sign up with Google" onClick={google} />
+      <Terms />
+      <p className="mt-4 text-sm">
+        Already a user?{' '}
+        <Link to="/login" className="font-medium text-primary underline-offset-2 hover:underline">
+          Sign in
+        </Link>
+      </p>
     </AuthLayout>
   )
 }
 
-function Stepper({ step }: { step: Step }) {
+/** Mirrors the schema: 8+ characters, plus at least one of the extras. */
+function PasswordRules({ password }: { password: string }) {
+  const rule = (ok: boolean, label: string) => (
+    <li className={cn('flex items-center gap-2', ok ? 'text-fg' : 'text-fg-muted')}>
+      {ok ? <Check className="size-3.5 shrink-0" aria-hidden /> : <Circle className="size-3.5 shrink-0" aria-hidden />}
+      {label}
+      <span className="sr-only">{ok ? ' (met)' : ' (not met)'}</span>
+    </li>
+  )
   return (
-    <ol className="mb-6 grid grid-cols-3 gap-2">
-      {STEPS.map((label, i) => {
-        const reached = i + 1 <= step
-        return (
-          <li key={label} aria-current={i + 1 === step ? 'step' : undefined} className={cn('text-xs', reached ? 'font-semibold text-fg' : 'text-fg-muted')}>
-            <span className={cn('mb-2 block h-1 rounded-full', reached ? 'bg-primary' : 'bg-muted')} aria-hidden />
-            {i + 1 < step && <Check className="mr-1 inline size-3 text-primary" aria-hidden />}
-            {label}
-          </li>
-        )
-      })}
-    </ol>
+    <div id="password-rules" className="space-y-1 text-xs">
+      <ul>{rule(password.length >= 8, 'At least 8 characters')}</ul>
+      <p className="text-fg-muted">Plus at least one of:</p>
+      <ul className="space-y-1">
+        {rule(/[A-Z]/.test(password) && /[a-z]/.test(password), 'Upper and lower case letters')}
+        {rule(/\d/.test(password) && /[^A-Za-z0-9]/.test(password), 'A number and a symbol')}
+        {rule(password.length >= 12, '12 or more characters')}
+      </ul>
+    </div>
   )
 }

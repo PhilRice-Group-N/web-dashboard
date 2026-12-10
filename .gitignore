@@ -8,3 +8,11 @@ dev-dist
 *.tsbuildinfo
 test-results
 playwright-report
+
+
+.agents/
+.claude/
+.hallmark/
+CLAUDE.md
+Form_PhilRice-Concept-Proposal.docx
+conveyor.f3z

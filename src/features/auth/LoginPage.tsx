@@ -3,19 +3,24 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Mail } from 'lucide-react'
 import { AUTH_MODE, AuthProviderError, getProvider, homeFor, resolveSession, startAuth, useSession } from '@/auth'
 import { getMockScenario, MOCK_SCENARIOS, setMockScenario, type MockScenario } from '@/auth/mockProvider'
 import { Button } from '@/components/ui/button'
-import { FieldError } from '@/components/ui/primitives'
+import { Input } from '@/components/ui/primitives'
 import { isSafeRedirect } from '@/lib/utils'
-import { AuthLayout, GoogleButton, IconInput, OrDivider, PasswordInput, Terms } from './AuthLayout'
+import { AuthIntro, AuthLayout, AuthTitle, Field, GoogleButton, inputClass, IntroPanel, Notice, OrDivider, PasswordInput, Terms } from './AuthLayout'
 
 const schema = z.object({
   email: z.string().email('Enter a valid email address'),
   password: z.string().min(8, 'Password must be at least 8 characters'),
 })
 type Values = z.infer<typeof schema>
+
+const HIGHLIGHTS = [
+  ['Chalkiness first', 'Every kernel gets a chalky ratio, R_chalk; each sample reports its chalky % and mean R_chalk.'],
+  ['Estimated PNS grade', 'Chalky, broken, discolored and red kernels against PNS/BAFS 290:2025.'],
+  ['Edge-first', 'Captures run on the Raspberry Pi rig and sync here when online.'],
+] as const
 
 export default function LoginPage() {
   const navigate = useNavigate()
@@ -58,68 +63,84 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthLayout title="Welcome back" body="Review today’s scans, check your devices and follow chalkiness trends across regions.">
-      <h1 className="text-3xl font-bold tracking-wide uppercase">Sign in</h1>
-      <p className="mt-1.5 text-sm text-fg-muted">Use your GrainVision account to continue.</p>
-      {notice === 'expired' && (
-        <p className="mt-4 rounded-md bg-gold/15 px-3 py-2 text-xs" role="status">
-          Your session expired. Please sign in again.
-        </p>
-      )}
-      <div className="mt-5">
-        <GoogleButton onClick={google} />
-      </div>
-      <OrDivider />
-      <form onSubmit={handleSubmit((v) => finish(v.email, v.password))} className="space-y-4" noValidate>
-        <div>
-          <IconInput icon={Mail} type="email" autoComplete="email" placeholder="Email" aria-label="Email" {...register('email')} />
-          <FieldError>{errors.email?.message}</FieldError>
-        </div>
-        <div>
-          <PasswordInput autoComplete="current-password" placeholder="Password" aria-label="Password" {...register('password')} />
-          <FieldError>{errors.password?.message}</FieldError>
-        </div>
-        <div className="text-right">
-          <a href="#" className="text-xs text-fg-muted underline">
-            Forgot password?
-          </a>
-        </div>
-        {error && <p className="rounded-md bg-danger/10 px-3 py-2 text-xs text-danger">{error}</p>}
-        <Button type="submit" className="h-11 rounded-full px-9 font-bold tracking-wider uppercase" disabled={isSubmitting}>
+    <AuthLayout
+      tabs
+      intro={
+        <AuthIntro eyebrow="GrainVision dashboard" title="Welcome back." body="Sign in to review chalkiness results, scans and estimated PNS grades from your GrainVision rig.">
+          <IntroPanel>
+            <dl className="space-y-4">
+              {HIGHLIGHTS.map(([t, b]) => (
+                <div key={t}>
+                  <dt className="font-serif text-lg text-gold">{t}</dt>
+                  <dd className="mt-0.5 text-xs leading-relaxed text-forest-fg/75">{b}</dd>
+                </div>
+              ))}
+            </dl>
+          </IntroPanel>
+        </AuthIntro>
+      }
+      corner={
+        AUTH_MODE === 'mock' && (
+          <details className="mx-4 mb-4 rounded-xl border border-dashed border-border bg-surface text-[11px] text-fg-muted shadow-[0_10px_30px_rgba(30,51,38,0.12)] sm:fixed sm:right-4 sm:bottom-4 sm:z-30 sm:m-0 sm:max-w-72">
+            <summary className="flex min-h-11 cursor-pointer items-center px-3 font-semibold tracking-[0.08em] text-fg uppercase">Demo mode</summary>
+            <div className="px-3 pb-3">
+              <label htmlFor="mock-scenario" className="font-semibold text-fg">
+                Demo account (no Supabase configured)
+              </label>
+              <p className="mt-0.5">Any email + any 8-character password. Pick what the server answers:</p>
+              <select
+                id="mock-scenario"
+                value={scenario}
+                onChange={(e) => {
+                  const v = e.target.value as MockScenario
+                  setScenario(v)
+                  setMockScenario(v)
+                }}
+                className="mt-1.5 h-11 w-full rounded-sm border border-border bg-surface px-2 text-xs text-fg"
+              >
+                {Object.entries(MOCK_SCENARIOS).map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </details>
+        )
+      }
+    >
+      <AuthTitle sub="Review chalkiness results from your GrainVision rig.">Sign in</AuthTitle>
+      <form onSubmit={handleSubmit((v) => finish(v.email, v.password))} className="mt-5 space-y-3" noValidate>
+        <Field id="email" label="Email" error={errors.email?.message}>
+          <Input id="email" type="email" autoComplete="email" className={inputClass} aria-invalid={!!errors.email} aria-describedby="email-error" {...register('email')} />
+        </Field>
+        <Field
+          id="password"
+          label="Password"
+          error={errors.password?.message}
+          aside={
+            <a href="#" className="inline-flex min-h-6 items-center text-xs text-fg-muted underline-offset-2 hover:text-fg hover:underline">
+              Forgot password?
+            </a>
+          }
+        >
+          <PasswordInput id="password" autoComplete="current-password" aria-invalid={!!errors.password} aria-describedby="password-error" {...register('password')} />
+        </Field>
+        {notice === 'expired' && <Notice tone="info">Your session expired. Please sign in again.</Notice>}
+        {error && <Notice>{error}</Notice>}
+        <Button type="submit" caps className="h-11 w-full justify-center" disabled={isSubmitting}>
           {isSubmitting ? 'Signing in…' : 'Sign in'}
         </Button>
       </form>
+      <OrDivider />
+      <GoogleButton onClick={google} />
       <Terms />
-      <p className="mt-4 text-center text-sm">
+      <p className="mt-4 text-sm">
         Need an account?{' '}
-        <Link to="/register" className="font-medium underline">
+        <Link to="/register" className="font-medium text-primary underline-offset-2 hover:underline">
           Sign up
         </Link>
       </p>
-      {AUTH_MODE === 'mock' && (
-        <div className="mt-4 rounded-md bg-muted px-3 py-2 text-[11px] text-fg-muted">
-          <label htmlFor="mock-scenario" className="font-semibold text-fg">
-            Demo account (no Supabase configured)
-          </label>
-          <p className="mt-0.5">Any email + any 8-character password. Pick what the server answers:</p>
-          <select
-            id="mock-scenario"
-            value={scenario}
-            onChange={(e) => {
-              const v = e.target.value as MockScenario
-              setScenario(v)
-              setMockScenario(v)
-            }}
-            className="mt-1.5 h-8 w-full rounded-md border border-border bg-surface px-2 text-xs text-fg"
-          >
-            {Object.entries(MOCK_SCENARIOS).map(([k, label]) => (
-              <option key={k} value={k}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
     </AuthLayout>
   )
 }

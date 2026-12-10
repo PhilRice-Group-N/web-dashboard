@@ -1,8 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Link } from '@tanstack/react-router'
-import { ArrowRight, ChevronDown } from 'lucide-react'
-import { BotanicalPattern } from '@/components/illustrations'
-import { Button } from '@/components/ui/button'
+import { ChevronDown } from 'lucide-react'
 import { onAnchor } from './hooks'
 import { Footer, PoweredBy, PublicHeader } from './PublicLayout'
 // Each "wow" section is self-contained — delete the import + its line below to drop it.
@@ -24,11 +21,18 @@ const STATS = [
 export default function LandingPage() {
   return (
     <div className="min-h-dvh bg-bg">
-      <PublicHeader overlay />
+      <PublicHeader overlay wide />
 
       {/* Hero — full screen; pulled up under the transparent header (-mt-14 / pt-14). svh avoids jumps when mobile URL bars collapse. */}
-      <section className="relative -mt-14 flex min-h-[100svh] items-center overflow-hidden bg-[#efe9d8] pt-14 dark:bg-[#1a261f]">
-        <BotanicalPattern className="absolute inset-0 h-full w-full text-[#a9b48a] opacity-60 dark:text-[#3a5040]" />
+      <section className="dark relative -mt-14 flex min-h-[100svh] items-center overflow-hidden bg-[#1a261f] pt-14">
+        {/* The hero is always dark-themed (`dark` above) so its text stays readable on the photo. */}
+        <img src="/landing/terraces.webp" alt="" className="absolute inset-0 size-full object-cover" fetchPriority="high" />
+        {/* Brand forest tint over the photo at 20%, plus a forest fade behind the text so it stays readable on the bright terraces. */}
+        <div className="absolute inset-0 bg-[#1e3326]/20" aria-hidden />
+        <div
+          className="absolute inset-0 bg-gradient-to-b from-[#1e3326]/70 via-[#1e3326]/40 to-transparent md:bg-gradient-to-r md:from-[#1e3326]/80 md:via-[#1e3326]/35 md:to-transparent"
+          aria-hidden
+        />
         <a
           href="#how"
           onClick={onAnchor}
@@ -41,25 +45,15 @@ export default function LandingPage() {
         <div className="relative mx-auto grid w-full max-w-7xl items-center gap-10 px-4 pt-8 pb-16 sm:px-6 md:grid-cols-[1fr_1.05fr] lg:gap-16">
           <div>
             <div className="eyebrow anim-hero-in mb-4">RGB-NIR · Chalkiness · NCT &amp; PNS/BAFS 290:2025</div>
-            <h1 className="anim-hero-in font-serif text-5xl leading-[0.95] tracking-tight text-fg sm:text-6xl lg:text-7xl" style={{ animationDelay: '80ms' }}>
+            <h1 className="anim-hero-in font-serif text-[2.85rem] leading-[0.95] tracking-tight text-fg sm:text-[3.5625rem] lg:text-[4.275rem]" style={{ animationDelay: '80ms' }}>
               Automated Rice Quality Analysis
             </h1>
-            <p className="anim-hero-in mt-5 max-w-md text-sm leading-relaxed text-fg-muted" style={{ animationDelay: '160ms' }}>
+            <p className="anim-hero-in mt-5 max-w-md text-[0.83rem] leading-relaxed text-fg-muted" style={{ animationDelay: '160ms' }}>
               Measure chalkiness kernel by kernel with a low-cost RGB-NIR edge device — consistent, objective results for seed testing and quality labs, with an estimated PNS grade
               alongside.
             </p>
-            <div className="anim-hero-in mt-7 flex flex-wrap items-center gap-3" style={{ animationDelay: '240ms' }}>
-              <Button asChild caps>
-                <Link to="/register">Get started</Link>
-              </Button>
-              <Button asChild variant="ghost" caps>
-                <a href="#how" onClick={onAnchor}>
-                  See how it works <ArrowRight />
-                </a>
-              </Button>
-            </div>
           </div>
-          <div className="anim-hero-in" style={{ animationDelay: '200ms' }}>
+          <div className="anim-hero-in mx-auto w-[95%]" style={{ animationDelay: '200ms' }}>
             <LiveScanHero />
           </div>
         </div>
