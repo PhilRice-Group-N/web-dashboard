@@ -16,7 +16,18 @@ const LINKS = [
  * `overlay`: transparent while the page is at the top (sits over the hero), turning solid forest-green once
  * the user scrolls or opens the mobile menu. The page must pull its hero up under the header (-mt-14).
  */
-export function PublicHeader({ tone = 'dark', overlay = false, themeToggle = false }: { tone?: 'dark' | 'light'; overlay?: boolean; themeToggle?: boolean }) {
+export function PublicHeader({
+  tone = 'dark',
+  overlay = false,
+  themeToggle = false,
+  wide = false,
+}: {
+  tone?: 'dark' | 'light'
+  overlay?: boolean
+  themeToggle?: boolean
+  /** Full-width bar with 5% side padding instead of the centred 7xl container. */
+  wide?: boolean
+}) {
   const [open, setOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const user = useCurrentUser()
@@ -38,7 +49,7 @@ export function PublicHeader({ tone = 'dark', overlay = false, themeToggle = fal
           clear ? 'dark bg-transparent text-fg' : dark ? 'bg-forest text-forest-fg shadow-[0_6px_20px_rgba(0,0,0,0.12)]' : 'border-b border-border bg-surface text-fg',
         )}
       >
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 sm:px-6">
+        <div className={cn('flex h-14 items-center gap-3 px-4', wide ? 'sm:px-[5%]' : 'mx-auto max-w-7xl sm:px-6')}>
           <Logo tone={dark ? 'light' : 'dark'} className="mr-auto" />
           <nav className="hidden items-center gap-6 text-[11px] font-semibold tracking-[0.08em] uppercase md:flex">
             {LINKS.map((l) => (
