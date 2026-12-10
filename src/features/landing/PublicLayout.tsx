@@ -35,7 +35,7 @@ export function PublicHeader({ tone = 'dark', overlay = false, themeToggle = fal
       <header
         className={cn(
           'sticky top-0 z-40 transition-[background-color,color,box-shadow,border-color] duration-300',
-          clear ? 'bg-transparent text-fg' : dark ? 'bg-forest text-forest-fg shadow-[0_6px_20px_rgba(0,0,0,0.12)]' : 'border-b border-border bg-surface text-fg',
+          clear ? 'dark bg-transparent text-fg' : dark ? 'bg-forest text-forest-fg shadow-[0_6px_20px_rgba(0,0,0,0.12)]' : 'border-b border-border bg-surface text-fg',
         )}
       >
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 sm:px-6">

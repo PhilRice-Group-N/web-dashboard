@@ -1,8 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Link } from '@tanstack/react-router'
-import { ArrowRight, ChevronDown } from 'lucide-react'
-import { BotanicalPattern } from '@/components/illustrations'
-import { Button } from '@/components/ui/button'
+import { ChevronDown } from 'lucide-react'
 import { onAnchor } from './hooks'
 import { Footer, PoweredBy, PublicHeader } from './PublicLayout'
 // Each "wow" section is self-contained — delete the import + its line below to drop it.
@@ -27,8 +24,10 @@ export default function LandingPage() {
       <PublicHeader overlay />
 
       {/* Hero — full screen; pulled up under the transparent header (-mt-14 / pt-14). svh avoids jumps when mobile URL bars collapse. */}
-      <section className="relative -mt-14 flex min-h-[100svh] items-center overflow-hidden bg-[#efe9d8] pt-14 dark:bg-[#1a261f]">
-        <BotanicalPattern className="absolute inset-0 h-full w-full text-[#a9b48a] opacity-60 dark:text-[#3a5040]" />
+      <section className="dark relative -mt-14 flex min-h-[100svh] items-center overflow-hidden bg-[#1a261f] pt-14">
+        {/* The hero is always dark-themed (`dark` above) so its text stays readable on the photo. */}
+        <img src="/landing/terraces.webp" alt="" className="absolute inset-0 size-full object-cover" fetchPriority="high" />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/45 to-black/30 md:bg-gradient-to-r md:from-black/70 md:via-black/35 md:to-black/10" aria-hidden />
         <a
           href="#how"
           onClick={onAnchor}
@@ -48,16 +47,6 @@ export default function LandingPage() {
               Measure chalkiness kernel by kernel with a low-cost RGB-NIR edge device — consistent, objective results for seed testing and quality labs, with an estimated PNS grade
               alongside.
             </p>
-            <div className="anim-hero-in mt-7 flex flex-wrap items-center gap-3" style={{ animationDelay: '240ms' }}>
-              <Button asChild caps>
-                <Link to="/register">Get started</Link>
-              </Button>
-              <Button asChild variant="ghost" caps>
-                <a href="#how" onClick={onAnchor}>
-                  See how it works <ArrowRight />
-                </a>
-              </Button>
-            </div>
           </div>
           <div className="anim-hero-in" style={{ animationDelay: '200ms' }}>
             <LiveScanHero />
