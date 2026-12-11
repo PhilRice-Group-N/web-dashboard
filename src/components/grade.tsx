@@ -1,7 +1,7 @@
-import { AlertCircle, CheckCircle2, Clock, Droplet, Loader2, Scissors, XCircle } from 'lucide-react'
+import { Clock, Loader2 } from 'lucide-react'
 import type { ScanStatus } from '@/api/types'
 import type { KernelLabel } from '@/lib/chalkiness'
-import { GRADES, GRADE_COLOR, GRADE_LABEL, type Factor, type Grade } from '@/lib/grading'
+import { GRADES, GRADE_COLOR, GRADE_LABEL, type Grade } from '@/lib/grading'
 import { cn } from '@/lib/utils'
 import { Badge } from './ui/primitives'
 
@@ -58,23 +58,6 @@ export function PendingGrade({ status }: { status: ScanStatus }) {
       </Badge>
     )
   return <span className="text-fg-muted">—</span>
-}
-
-const FACTOR_ICON: Record<Factor | 'clear', React.ReactNode> = {
-  broken: <Scissors />,
-  chalky: <AlertCircle />,
-  discolored: <Droplet />,
-  red: <XCircle />,
-  clear: <CheckCircle2 />,
-}
-
-export function FactorChip({ factor }: { factor: Factor | 'clear' }) {
-  return (
-    <Badge tone="neutral" className="text-fg-muted">
-      {FACTOR_ICON[factor]}
-      {factor}
-    </Badge>
-  )
 }
 
 export function GradeLadder({ current, className }: { current?: Grade | null; className?: string }) {

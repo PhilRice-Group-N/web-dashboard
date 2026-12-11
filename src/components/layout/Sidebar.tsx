@@ -203,7 +203,7 @@ function UserMenu({ compact }: { compact: boolean }) {
           <DropdownMenu.Item
             onSelect={async () => {
               await signOut()
-              navigate({ to: '/login' })
+              navigate({ to: '/login', viewTransition: { types: ['sign-out'] } })
             }}
             className={cn(ITEM, 'text-danger')}
           >

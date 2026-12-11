@@ -21,7 +21,7 @@ const BTN =
   'inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm transition-colors motion-reduce:transition-none border-forest-fg/25 text-forest-fg/85 hover:border-forest-fg/50 hover:text-forest-fg'
 
 /** Interactive 3D model of the capture rig: drag to rotate, zoom, and take it apart. */
-export function ModelViewer() {
+export function ModelViewer({ caption = 'The team’s 3D model of the prototype, drawn to its dimensions in millimetres.' }: { caption?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const sceneRef = useRef<PrototypeScene | null>(null)
   const [state, setState] = useState<Record<string, boolean>>(() => Object.fromEntries(TOGGLES.map((t) => [t.id, t.initial])))
@@ -73,7 +73,7 @@ export function ModelViewer() {
             onPointerDown={() => setWheel(true)}
           />
           {status !== 'ready' && (
-            <img src="/about/prototype.jpg" alt="Render of the GrainVision prototype" className="absolute inset-0 size-full object-cover" width={992} height={706} />
+            <img src="/about/prototype.webp" alt="Render of the GrainVision prototype" className="absolute inset-0 size-full object-cover" width={992} height={706} />
           )}
           {status === 'ready' && (
             <p className="pointer-events-none absolute top-3 left-4 text-sm text-forest-fg/70">
@@ -110,7 +110,7 @@ export function ModelViewer() {
           </div>
         )}
       </div>
-      <figcaption className="mt-2 text-sm text-fg-muted">The team’s 3D model of the prototype, drawn to its dimensions in millimetres.</figcaption>
+      <figcaption className="mt-2 text-sm text-fg-muted">{caption}</figcaption>
     </figure>
   )
 }
