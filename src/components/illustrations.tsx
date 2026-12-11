@@ -1,53 +1,5 @@
 /** Lightweight SVG illustrations standing in for the photography in the Figma frames. */
 
-export function BotanicalPattern({ className }: { className?: string }) {
-  return (
-    <svg className={className} aria-hidden preserveAspectRatio="xMidYMid slice" viewBox="0 0 800 600">
-      <defs>
-        <g id="leaf">
-          <path d="M0 0 C 30 -40, 80 -40, 110 0 C 80 40, 30 40, 0 0 Z" />
-          <path d="M0 0 L110 0" stroke="currentColor" strokeWidth="1.2" fill="none" opacity="0.5" />
-        </g>
-        <g id="stalk">
-          <path d="M0 0 C 10 -80, 0 -160, 20 -240" stroke="currentColor" strokeWidth="2" fill="none" />
-          {Array.from({ length: 9 }, (_, i) => (
-            <ellipse
-              key={i}
-              cx={6 + i * 1.5 + (i % 2 ? 9 : -9)}
-              cy={-90 - i * 17}
-              rx="5"
-              ry="11"
-              transform={`rotate(${i % 2 ? 30 : -30} ${6 + i * 1.5 + (i % 2 ? 9 : -9)} ${-90 - i * 17})`}
-            />
-          ))}
-        </g>
-      </defs>
-      <g fill="currentColor" color="currentColor">
-        {[
-          [40, 120, -30, 1.4],
-          [160, 520, 20, 1.8],
-          [700, 80, 150, 1.6],
-          [620, 520, -160, 1.3],
-          [330, 40, 70, 1.1],
-          [420, 580, -60, 1.5],
-          [760, 340, 200, 1.2],
-          [20, 380, 10, 1.1],
-        ].map(([x, y, r, s], i) => (
-          <use key={i} href="#leaf" transform={`translate(${x} ${y}) rotate(${r}) scale(${s})`} opacity={0.55} />
-        ))}
-        {[
-          [90, 600, -8],
-          [250, 610, 6],
-          [560, 620, -4],
-          [730, 610, 10],
-        ].map(([x, y, r], i) => (
-          <use key={i} href="#stalk" transform={`translate(${x} ${y}) rotate(${r}) scale(1.3)`} opacity={0.5} />
-        ))}
-      </g>
-    </svg>
-  )
-}
-
 export function RiceTerraces({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 600 380" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Rice terraces at dawn">

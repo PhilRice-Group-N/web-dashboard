@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { GrainImage } from '@/components/GrainImage'
 import { RiceMacro, RiceTerraces } from '@/components/illustrations'
-import { DEMO_KERNELS, DEMO_SAMPLE, useReducedMotion } from '../hooks'
+import { useReducedMotion } from '../hooks'
+import { SamplePhoto } from '../SamplePhoto'
 import { PrototypeBlueprint } from './Prototype'
 
 interface Shot {
@@ -12,18 +12,14 @@ interface Shot {
   art?: ReactNode
 }
 
-const s = DEMO_SAMPLE
-const k = DEMO_KERNELS
-
 /**
  * Behind-the-scenes strip. Replace each `art` placeholder with a real `src` photo
  * (landscape ~1200x900 JPG works best), or add new entries.
  */
 const SHOTS: Shot[] = [
   { caption: 'Building the capture rig', art: <PrototypeBlueprint compact /> },
-  { caption: 'Kernels under white light', art: <GrainImage kernels={k} seed={s.seed} mode="rgb" preserveAspectRatio="xMidYMid slice" /> },
-  { caption: 'The same frame at 850 nm NIR', art: <GrainImage kernels={k} seed={s.seed} mode="nir" preserveAspectRatio="xMidYMid slice" /> },
-  { caption: 'Annotating kernels for training', art: <GrainImage kernels={k} seed={s.seed} mode="outlines" preserveAspectRatio="xMidYMid slice" /> },
+  { caption: 'A capture from our early prototype', art: <SamplePhoto /> },
+  { caption: 'Sample outlines (illustrative)', art: <SamplePhoto mode="outlines" /> },
   { caption: 'Collecting rice samples', art: <RiceMacro className="h-full w-full" /> },
   { caption: 'Where the rice comes from', art: <RiceTerraces className="h-full w-full" /> },
 ]

@@ -1,13 +1,10 @@
 import { useState } from 'react'
 import { Check, Copy, Mail } from 'lucide-react'
-import { cn } from '@/lib/utils'
-import { useInView } from '../hooks'
 import { Section, SectionHead } from '../PublicLayout'
 import { TEAM } from './team'
 
-/** Contact section (#contact). Cards slide in when the section scrolls into view. */
+/** Contact section (#contact): one row per person, with mail and copy actions. */
 export function ContactTeam() {
-  const [ref, inView] = useInView<HTMLDivElement>(0.2)
   const [copied, setCopied] = useState<string | null>(null)
 
   const copy = async (email: string) => {
@@ -22,18 +19,10 @@ export function ContactTeam() {
 
   return (
     <Section id="contact" tone="sand">
-      <SectionHead
-        eyebrow="Contact us"
-        title="Get in touch with the team"
-        body="Questions about the project, a pilot at your facility, or the research? Reach any of us directly."
-      />
-      <div ref={ref} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {TEAM.map((m, i) => (
-          <div
-            key={m.email}
-            className={cn('flex items-center gap-3 rounded-xl border border-border bg-surface p-3 shadow-sm', inView ? 'anim-slide-down' : 'opacity-0')}
-            style={{ animationDelay: `${i * 90}ms` }}
-          >
+      <SectionHead title="Get in touch with the team" body="Questions about the project, a pilot at your facility, or the research? Reach any of us directly." />
+      <div className="grid border-t border-border sm:grid-cols-2 sm:gap-x-8 lg:grid-cols-3">
+        {TEAM.map((m) => (
+          <div key={m.email} className="flex items-center gap-3 border-b border-border py-4">
             <div className="min-w-0 flex-1">
               <div className="font-serif text-base leading-tight">{m.fullName}</div>
               <div className="text-[11px] text-fg-muted">{m.blurb}</div>
@@ -41,14 +30,14 @@ export function ContactTeam() {
                 {m.email}
               </a>
             </div>
-            <div className="flex shrink-0 flex-col gap-1">
-              <a href={`mailto:${m.email}`} className="flex size-8 items-center justify-center rounded-md hover:bg-muted" aria-label={`Email ${m.name}`}>
+            <div className="flex shrink-0">
+              <a href={`mailto:${m.email}`} className="flex size-11 items-center justify-center rounded-md hover:bg-muted" aria-label={`Email ${m.name}`}>
                 <Mail className="size-4" />
               </a>
               <button
                 type="button"
                 onClick={() => copy(m.email)}
-                className="flex size-8 items-center justify-center rounded-md hover:bg-muted"
+                className="flex size-11 items-center justify-center rounded-md hover:bg-muted"
                 aria-label={`Copy ${m.name}'s email`}
               >
                 {copied === m.email ? <Check className="size-4 text-primary" /> : <Copy className="size-4" />}

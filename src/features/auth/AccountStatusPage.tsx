@@ -75,7 +75,7 @@ export default function AccountStatusPage() {
           )}
           <div className="mt-6 flex flex-col gap-2">
             {view.action && (
-              <Button caps className="h-11 justify-center" onClick={recheck} disabled={checking}>
+              <Button className="h-11 justify-center" onClick={recheck} disabled={checking}>
                 {checking ? 'Checking…' : view.action}
               </Button>
             )}

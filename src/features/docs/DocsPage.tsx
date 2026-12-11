@@ -26,11 +26,11 @@ export default function DocsPage() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-bg" onClickCapture={onClickCapture}>
-      <PublicHeader themeToggle />
+      <PublicHeader themeToggle wide />
 
       {/* Phones and tablets: the page list opens in a sheet. */}
       <div className="sticky top-14 z-30 border-b border-border bg-bg/95 backdrop-blur lg:hidden">
-        <button type="button" onClick={() => setNavOpen(true)} className="mx-auto flex h-11 w-full max-w-7xl items-center gap-2 px-4 text-left text-sm sm:px-6">
+        <button type="button" onClick={() => setNavOpen(true)} className="flex h-11 w-full items-center gap-2 px-4 text-left text-sm sm:px-[5%]">
           <PanelLeft className="size-4 shrink-0 text-fg-muted" aria-hidden />
           <span className="hidden text-fg-muted sm:inline">{page.section}</span>
           <span className="min-w-0 truncate font-medium">{page.title}</span>
@@ -42,7 +42,7 @@ export default function DocsPage() {
         </div>
       </Sheet>
 
-      <div className="mx-auto grid w-full max-w-7xl flex-1 gap-12 px-4 py-10 sm:px-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:py-14 xl:grid-cols-[220px_minmax(0,1fr)_190px]">
+      <div className="grid w-full flex-1 gap-12 px-4 py-10 sm:px-[5%] lg:grid-cols-[220px_minmax(0,1fr)] lg:py-14 xl:grid-cols-[220px_minmax(0,1fr)_190px]">
         <aside className="hidden lg:block">
           <div className="sticky top-24 max-h-[calc(100dvh-7rem)] scrollbar-none overflow-y-auto pr-2 pb-6">
             <DocsNav current={slug} />
@@ -51,7 +51,10 @@ export default function DocsPage() {
 
         <article
           key={slug}
-          className={cn('min-w-0', leaving ? 'animate-[gv-docs-out_150ms_var(--ease-in)_forwards]' : 'motion-safe:animate-[gv-docs-in_320ms_var(--ease-out)]')}
+          className={cn(
+            'w-full max-w-[76ch] min-w-0 lg:justify-self-center',
+            leaving ? 'animate-[gv-docs-out_150ms_var(--ease-in)_forwards]' : 'motion-safe:animate-[gv-docs-in_320ms_var(--ease-out)]',
+          )}
           style={{ '--docs-shift': dir === 'down' ? '28px' : '-28px', '--docs-out': dir === 'down' ? '-16px' : '16px' } as CSSProperties}
         >
           <header className="max-w-[68ch]">

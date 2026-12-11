@@ -39,7 +39,6 @@ export default function LiveFleet() {
   return (
     <Section>
       <SectionHead
-        eyebrow="Real-time fleet status"
         title="Live from every station"
         body="Each device works offline and syncs when it can, reporting its status with a regular heartbeat. Results appear here once a sample is measured."
       />
@@ -65,7 +64,7 @@ export default function LiveFleet() {
           <div className="grid grid-cols-2 gap-3">
             {stats.map((st) => (
               <Card key={st.label} className="p-4">
-                <div className="eyebrow">{st.label}</div>
+                <div className="label-muted">{st.label}</div>
                 <div className="mt-2 font-geist text-3xl font-semibold tracking-tight tabular-nums">
                   {st.value}
                   {st.suffix && <span className="text-lg text-fg-muted">{st.suffix}</span>}
@@ -74,7 +73,7 @@ export default function LiveFleet() {
             ))}
           </div>
           <Card className="flex-1 p-4">
-            <div className="eyebrow mb-3">Latest samples</div>
+            <div className="label-muted mb-3">Latest samples</div>
             <ul className="space-y-2.5">
               {latest.map((s, i) => (
                 <li key={s.id} className="anim-rise flex items-center justify-between gap-3 text-xs" style={{ animationDelay: `${i * 80}ms` }}>

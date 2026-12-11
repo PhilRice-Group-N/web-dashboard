@@ -1,5 +1,4 @@
 import { ArrowDown } from 'lucide-react'
-import { Card } from '@/components/ui/primitives'
 import { Button } from '@/components/ui/button'
 import { onAnchor } from './hooks'
 import { Footer, PublicHeader, Section, SectionHead } from './PublicLayout'
@@ -12,14 +11,15 @@ import { TeamSystemMap } from './about/TeamSystemMap'
 
 /** From the concept proposal. Add the thesis adviser here once confirmed. */
 const PARTNERS = [
-  { kind: 'Host institution', n: '01', name: 'DA-PhilRice Central Experiment Station', role: 'NCT Rice Quality Laboratory, Science City of Muñoz, Nueva Ecija' },
-  { kind: 'Research collaborators', n: '02', name: 'Intra-PhilRice', role: 'Reference evaluation and pilot deployment to regional stations' },
-  { kind: 'Predecessor project', n: '03', name: 'CIT-U dual-spectrum rice grain prototype', role: 'The Raspberry Pi NoIR system this project continues' },
+  { kind: 'Host institution', name: 'DA-PhilRice Central Experiment Station', role: 'NCT Rice Quality Laboratory, Science City of Muñoz, Nueva Ecija' },
+  { kind: 'Research collaborators', name: 'Intra-PhilRice', role: 'Reference evaluation and pilot deployment to regional stations' },
+  { kind: 'Predecessor project', name: 'CIT-U dual-spectrum rice grain prototype', role: 'The Raspberry Pi NoIR system this project continues' },
 ]
 
 export default function AboutPage() {
+  // Dark only: `dark` on the root overrides the saved theme for this page.
   return (
-    <div className="min-h-dvh bg-bg">
+    <div className="dark min-h-dvh bg-bg text-fg [color-scheme:dark]">
       <PublicHeader wide />
       <section className="bg-bg">
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1fr_1.2fr] md:py-20">
@@ -30,7 +30,7 @@ export default function AboutPage() {
               GrainVision is a thesis project continuing CIT-U’s dual-spectrum prototype: a low-cost RGB-NIR device that measures chalkiness for rice quality evaluation at
               PhilRice.
             </p>
-            <Button asChild caps className="mt-6">
+            <Button asChild className="mt-6">
               <a href="#contact" onClick={onAnchor}>
                 Contact us <ArrowDown />
               </a>
@@ -40,21 +40,16 @@ export default function AboutPage() {
         </div>
       </section>
       <Section>
-        <SectionHead
-          eyebrow="Collaborators"
-          title="Partners in research and validation"
-          body="Where the system is evaluated, who validates it against human evaluators, and the work it builds on."
-        />
-        <div className="grid gap-4 md:grid-cols-3">
+        <SectionHead title="Partners in research and validation" body="Where the system is evaluated, who validates it against human evaluators, and the work it builds on." />
+        <dl className="grid gap-8 md:grid-cols-3 md:gap-10">
           {PARTNERS.map((p) => (
-            <Card key={p.n} className="p-5">
-              <div className="eyebrow">{p.kind}</div>
-              <div className="mt-4 flex size-12 items-center justify-center rounded-full bg-muted font-serif text-sm">{p.n}</div>
-              <div className="mt-4 font-serif text-lg">{p.name}</div>
-              <div className="text-xs text-fg-muted">{p.role}</div>
-            </Card>
+            <div key={p.name} className="border-t-2 border-gold pt-4">
+              <dt className="label-muted">{p.kind}</dt>
+              <dd className="mt-2 font-serif text-xl leading-snug">{p.name}</dd>
+              <dd className="mt-1 text-sm leading-relaxed text-fg-muted">{p.role}</dd>
+            </div>
           ))}
-        </div>
+        </dl>
       </Section>
 
       <ResearchDesign />
@@ -63,7 +58,7 @@ export default function AboutPage() {
 
       <Section id="team">
         <SectionHead
-          eyebrow="Our team"
+          kicker="Our team"
           title="The people behind the platform"
           body="Five people, four parts — from the device and the AI model to the API and the dashboard. See who builds what."
         />

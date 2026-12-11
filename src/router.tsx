@@ -29,13 +29,15 @@ const rootRoute = createRootRoute({
 // ---------- Public ----------
 const landing = createRoute({ getParentRoute: () => rootRoute, path: '/', component: lazyRouteComponent(() => import('@/features/landing/LandingPage')) })
 const about = createRoute({ getParentRoute: () => rootRoute, path: '/about', component: lazyRouteComponent(() => import('@/features/landing/AboutPage')) })
+/** Sign in and sign up share one card, so switching between them animates the card instead of swapping pages. */
+const authShell = createRoute({ getParentRoute: () => rootRoute, id: '_auth', component: lazyRouteComponent(() => import('@/features/auth/AuthLayout'), 'AuthShell') })
 const login = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => authShell,
   path: '/login',
   validateSearch: (s: Record<string, unknown>): { redirect?: string } => (typeof s.redirect === 'string' ? { redirect: s.redirect } : {}),
   component: lazyRouteComponent(() => import('@/features/auth/LoginPage')),
 })
-const register = createRoute({ getParentRoute: () => rootRoute, path: '/register', component: lazyRouteComponent(() => import('@/features/auth/RegisterPage')) })
+const register = createRoute({ getParentRoute: () => authShell, path: '/register', component: lazyRouteComponent(() => import('@/features/auth/RegisterPage')) })
 /** Google sign-in and email-confirmation links land here. */
 const authCallback = createRoute({ getParentRoute: () => rootRoute, path: '/auth/callback', component: lazyRouteComponent(() => import('@/features/auth/AuthCallbackPage')) })
 /** Signed in but not allowed in: awaiting approval, deactivated, or server unavailable. */
@@ -141,8 +143,7 @@ const suggestionsRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   landing,
   about,
-  login,
-  register,
+  authShell.addChildren([login, register]),
   authCallback,
   accountStatus,
   docs.addChildren([docsPage]),

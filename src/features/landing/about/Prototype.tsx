@@ -68,7 +68,7 @@ export function PrototypeSection() {
   return (
     <Section tone="sand" id="prototype">
       <SectionHead
-        eyebrow="The prototype"
+        kicker="The prototype"
         title="Lab-grade inspection in a small box"
         body="A low-cost rig built around a Raspberry Pi 5: kernels flow from a hopper onto a conveyor and are imaged under white and near-infrared light inside a light-tight box."
       />
