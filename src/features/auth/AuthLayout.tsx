@@ -104,11 +104,11 @@ function AuthFrame({
       <div className="absolute inset-0 -z-10 bg-[#1e3326]/75" aria-hidden />
       <div
         className={cn(
-          'dark w-full overflow-hidden rounded-2xl border border-white/15 bg-surface/25 text-fg backdrop-blur-2xl [color-scheme:dark] shadow-[0_40px_80px_-30px_rgba(8,14,10,0.7)]',
+          'dark w-full overflow-hidden rounded-2xl border border-white/15 bg-[#142019]/60 text-fg backdrop-blur-2xl backdrop-saturate-50 [color-scheme:dark] shadow-[0_40px_80px_-30px_rgba(8,14,10,0.7)]',
           'transition-[height,max-width] duration-300 ease-out motion-reduce:transition-none',
           wide ? 'max-w-[64rem]' : 'max-w-md',
         )}
-        style={{ viewTransitionName: 'auth-card', height }}
+        style={{ height }}
       >
         <div ref={inner} className={cn('grid', wide && 'md:grid-cols-[1.15fr_0.85fr]')}>
           <div className="p-5 sm:p-7">
@@ -117,7 +117,7 @@ function AuthFrame({
             {children}
           </div>
           {wide && (
-            <div ref={asideRef} className="hidden bg-forest/25 p-7 text-forest-fg md:flex md:flex-col md:justify-center lg:p-8">
+            <div ref={asideRef} className="hidden border-l border-white/10 bg-forest/40 p-7 text-forest-fg md:flex md:flex-col md:justify-center lg:p-8">
               {aside}
             </div>
           )}
@@ -133,10 +133,10 @@ function AuthFrame({
 function AuthTabs() {
   const path = useRouterState({ select: (s) => s.location.pathname })
   return (
-    <nav className="relative mb-4 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" aria-label="Account">
+    <nav className="relative mb-4 grid grid-cols-2 gap-1 rounded-lg bg-black/30 p-1" aria-label="Account">
       <span
         className={cn(
-          'absolute inset-y-1 left-1 w-[calc(50%-0.375rem)] rounded-md bg-surface shadow-sm transition-transform duration-300 ease-out motion-reduce:transition-none',
+          'absolute inset-y-1 left-1 w-[calc(50%-0.375rem)] rounded-md bg-white/12 ring-1 ring-white/10 transition-transform duration-300 ease-out motion-reduce:transition-none',
           path === '/register' && 'translate-x-[calc(100%+0.25rem)]',
         )}
         aria-hidden
@@ -190,7 +190,7 @@ export function AuthTitle({ children, sub }: { children: ReactNode; sub?: ReactN
   )
 }
 
-export const inputClass = 'h-11 sm:h-9'
+export const inputClass = 'h-11 border-white/12 bg-black/25 sm:h-9'
 
 /** Visible label + control + error next to it. The control should use `aria-describedby={`${id}-error`}`. */
 export function Field({ id, label, aside, error, children }: { id: string; label: string; aside?: ReactNode; error?: string; children: ReactNode }) {
@@ -261,7 +261,7 @@ export function GoogleButton({ onClick, label = 'Continue with Google' }: { onCl
     <button
       type="button"
       onClick={onClick}
-      className="flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-border bg-surface/60 text-xs sm:h-9 font-medium transition-colors hover:bg-surface-2"
+      className="flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-white/12 bg-black/25 text-xs font-medium transition-colors hover:bg-white/10 sm:h-9"
     >
       <svg viewBox="0 0 24 24" className="size-4" aria-hidden>
         <path fill="#4285F4" d="M22.6 12.2c0-.7-.1-1.4-.2-2.1H12v4h6c-.3 1.4-1.1 2.6-2.3 3.4v2.8h3.7c2.1-2 3.2-4.9 3.2-8.1z" />

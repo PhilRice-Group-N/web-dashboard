@@ -42,10 +42,11 @@ export default function LoginPage() {
       await startAuth()
       await getProvider().signInWithPassword(email, password)
       const state = await resolveSession()
-      // Client-side navigation (not a full reload) so the view transition plays.
+      // Client-side navigation (not a full reload) so the sign-in transition plays (styles.css).
       if (state.status === 'active') {
-        if (isSafeRedirect(redirect)) navigate({ href: redirect })
-        else navigate({ to: homeFor(state.user.role) })
+        const viewTransition = { types: ['sign-in'] }
+        if (isSafeRedirect(redirect)) navigate({ href: redirect, viewTransition })
+        else navigate({ to: homeFor(state.user.role), viewTransition })
       } else if (state.status !== 'signed_out') navigate({ to: '/account' })
       else setError('Sign-in did not complete. Please try again.')
     } catch (e) {

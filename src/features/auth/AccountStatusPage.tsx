@@ -17,7 +17,7 @@ export default function AccountStatusPage() {
 
   useEffect(() => {
     if (state.status === 'active') navigate({ to: homeFor(state.user.role) })
-    else if (state.status === 'signed_out') navigate({ to: '/login' })
+    else if (state.status === 'signed_out') navigate({ to: '/login', viewTransition: { types: ['sign-out'] } })
   }, [state, navigate])
 
   const recheck = async () => {
@@ -27,7 +27,7 @@ export default function AccountStatusPage() {
   }
   const leave = async () => {
     await signOut()
-    navigate({ to: '/login' })
+    navigate({ to: '/login', viewTransition: { types: ['sign-out'] } })
   }
 
   const view =
