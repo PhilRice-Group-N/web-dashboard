@@ -47,17 +47,17 @@ export function onAnchor(e: React.MouseEvent<HTMLAnchorElement>) {
   smoothScrollTo(id)
 }
 
-/** True once the element has scrolled into view (stays true). */
-export function useInView<T extends Element>(threshold = 0.25) {
+/** True once the element has scrolled into view (stays true). `rootMargin` widens the trigger area, e.g. to load something before it is reached. */
+export function useInView<T extends Element>(threshold = 0.25, rootMargin?: string) {
   const ref = useRef<T>(null)
   const [inView, setInView] = useState(false)
   useEffect(() => {
     const el = ref.current
     if (!el || inView) return
-    const io = new IntersectionObserver(([e]) => e?.isIntersecting && setInView(true), { threshold })
+    const io = new IntersectionObserver(([e]) => e?.isIntersecting && setInView(true), { threshold, rootMargin })
     io.observe(el)
     return () => io.disconnect()
-  }, [inView, threshold])
+  }, [inView, threshold, rootMargin])
   return [ref, inView] as const
 }
 

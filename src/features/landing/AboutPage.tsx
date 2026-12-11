@@ -7,7 +7,6 @@ import { PrototypeSection } from './about/Prototype'
 import { ResearchDesign } from './about/ResearchDesign'
 import { TeamHero } from './about/TeamHero'
 import { TeamSystemMap } from './about/TeamSystemMap'
-// "How it came together" strip is parked in ./about/BehindTheScenes.tsx — re-add <BehindTheScenes /> to bring it back.
 
 /** From the concept proposal. Add the thesis adviser here once confirmed. */
 const PARTNERS = [

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Link, Outlet, useRouterState, type LinkProps } from '@tanstack/react-router'
 import { Check, Eye, EyeOff } from 'lucide-react'
 import { Logo } from '@/components/layout/Logo'
+import { TERRACE_PHOTO } from '@/lib/brand'
 import { Input } from '@/components/ui/primitives'
 import { cn } from '@/lib/utils'
 
@@ -100,7 +101,7 @@ function AuthFrame({
   }, [])
   return (
     <div className="relative isolate flex min-h-dvh flex-col items-center justify-center gap-4 overflow-hidden bg-[#1a261f] px-3 py-6 sm:px-6 sm:py-10">
-      <img src="/landing/terraces.webp" alt="" className="absolute inset-0 -z-10 size-full object-cover" fetchPriority="high" />
+      <img {...TERRACE_PHOTO} alt="" className="absolute inset-0 -z-10 size-full object-cover" fetchPriority="high" />
       <div className="absolute inset-0 -z-10 bg-[#1e3326]/75" aria-hidden />
       <div
         className={cn(

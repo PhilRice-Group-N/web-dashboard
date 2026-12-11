@@ -1,4 +1,4 @@
-import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, redirect, ScrollRestoration } from '@tanstack/react-router'
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, redirect } from '@tanstack/react-router'
 import { getAnalytics, getResultsSummary, getScan, listDevices, listScans, listSuggestions } from '@/api'
 import { NotFound } from '@/components/layout/NotFound'
 import { RouteError } from '@/components/layout/RouteError'
@@ -16,13 +16,9 @@ import type { ResultsQuery } from '@/api/types'
 const q = queryClient
 const devicesQuery = { queryKey: ['devices'], queryFn: listDevices }
 
+// Scroll restoration comes from `scrollRestoration: true` on the router; the <ScrollRestoration /> component is deprecated.
 const rootRoute = createRootRoute({
-  component: () => (
-    <>
-      <ScrollRestoration />
-      <Outlet />
-    </>
-  ),
+  component: Outlet,
   notFoundComponent: NotFound,
 })
 

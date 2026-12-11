@@ -91,6 +91,6 @@ The API is [`PhilRice-Group-N/api-server`](https://github.com/PhilRice-Group-N/a
 - About page **Collaborators** cards (adviser / collaborator names) — `src/features/landing/AboutPage.tsx`.
 - Contact **phone number** — `src/lib/brand.ts`.
 - **Privacy Policy** and **Terms of Service** footer links (no pages yet).
-- **Scan images** are generated (`src/components/GrainImage.tsx`) until the API serves real captures; illustrations in `src/components/illustrations.tsx` stand in for Figma photos.
+- **Scan images** in the dashboard are generated (`src/components/GrainImage.tsx`) until the API serves real captures. The landing page uses a real prototype capture (`src/features/landing/sample.ts`) with illustrative results until the model's output is in.
 
 Map boundaries: [faeldon/philippines-json-maps](https://github.com/faeldon/philippines-json-maps) (PSA/NAMRIA data), simplified into `src/features/devices/phRegions.ts`.

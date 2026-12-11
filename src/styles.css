@@ -270,9 +270,6 @@
 }
 
 .anim-overlay[data-state='open'],
-.animate-fade {
-  animation: gv-fade-in 240ms var(--ease-out);
-}
 .anim-overlay[data-state='closed'] {
   animation: gv-fade-out 200ms var(--ease-in) forwards;
 }
@@ -316,19 +313,6 @@ section[id] {
 .svg-anim {
   transform-box: fill-box;
   transform-origin: center;
-}
-@keyframes gv-grain-drop {
-  from {
-    opacity: 0;
-    transform: translateY(-60px) rotate(-12deg);
-  }
-  70% {
-    opacity: 1;
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
 }
 @keyframes gv-box-in {
   from {
