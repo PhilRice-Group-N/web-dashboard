@@ -27,7 +27,7 @@ export interface AuthProvider {
 export class AuthProviderError extends Error {
   constructor(
     message: string,
-    public code: 'invalid_credentials' | 'email_not_confirmed' | 'already_registered' | 'weak_password' | 'rate_limited' | 'network' | 'unknown',
+    public code: 'invalid_credentials' | 'email_not_confirmed' | 'weak_password' | 'rate_limited' | 'network' | 'unknown',
   ) {
     super(message)
     this.name = 'AuthProviderError'

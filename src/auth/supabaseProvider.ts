@@ -16,7 +16,6 @@ export async function createSupabaseProvider(url: string, key: string): Promise<
     const code = (e as AuthError & { code?: string }).code
     if (code === 'invalid_credentials') return new AuthProviderError('Invalid email or password.', 'invalid_credentials')
     if (code === 'email_not_confirmed') return new AuthProviderError('Confirm your email first — check your inbox for the link.', 'email_not_confirmed')
-    if (code === 'user_already_exists' || code === 'email_exists') return new AuthProviderError('An account with this email already exists. Log in instead.', 'already_registered')
     if (code === 'weak_password') return new AuthProviderError(e.message, 'weak_password')
     if (code === 'over_request_rate_limit' || code === 'over_email_send_rate_limit' || e.status === 429)
       return new AuthProviderError('Too many attempts. Wait a minute and try again.', 'rate_limited')
@@ -37,6 +36,8 @@ export async function createSupabaseProvider(url: string, key: string): Promise<
         // Shown to the admin who approves the account; the backend never takes roles from metadata.
         options: { data: { display_name: displayName }, emailRedirectTo: `${location.origin}/auth/callback` },
       })
+      // Same outcome as a new address, so sign-up can't reveal which emails are registered.
+      if (error && ['user_already_exists', 'email_exists'].includes((error as AuthError & { code?: string }).code ?? '')) return { needsEmailConfirmation: true }
       if (error) throw toError(error)
       return { needsEmailConfirmation: !data.session }
     },

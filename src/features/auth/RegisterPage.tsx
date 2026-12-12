@@ -89,7 +89,8 @@ export default function RegisterPage() {
             <AuthTitle>Check your email</AuthTitle>
           </div>
           <p className="mt-2 text-sm leading-relaxed text-fg-muted">
-            We sent a confirmation link to <span className="font-medium break-all text-fg">{sentTo}</span>. Open it to finish creating your account.
+            If <span className="font-medium break-all text-fg">{sentTo}</span> can be used for a new account, we sent it a confirmation link. Open it to finish creating your
+            account.
           </p>
           <div className="mt-6">
             <Track stage={2} />
