@@ -1,5 +1,4 @@
 // Generated from faeldon/philippines-json-maps (lowres, PSA/NAMRIA boundaries). Do not edit by hand.
-export const PH_MAP_VIEWBOX = '0 0 400 560'
 
 export interface PhRegionShape {
   name: string

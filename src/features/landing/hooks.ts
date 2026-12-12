@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMediaQuery } from '@/lib/useMediaQuery'
-import { scans } from '@/mocks/seed'
-import { wholeKernelLength } from '@/lib/chalkiness'
 
 export const useReducedMotion = () => useMediaQuery('(prefers-reduced-motion: reduce)')
 
@@ -49,17 +47,17 @@ export function onAnchor(e: React.MouseEvent<HTMLAnchorElement>) {
   smoothScrollTo(id)
 }
 
-/** True once the element has scrolled into view (stays true). */
-export function useInView<T extends Element>(threshold = 0.25) {
+/** True once the element has scrolled into view (stays true). `rootMargin` widens the trigger area, e.g. to load something before it is reached. */
+export function useInView<T extends Element>(threshold = 0.25, rootMargin?: string) {
   const ref = useRef<T>(null)
   const [inView, setInView] = useState(false)
   useEffect(() => {
     const el = ref.current
     if (!el || inView) return
-    const io = new IntersectionObserver(([e]) => e?.isIntersecting && setInView(true), { threshold })
+    const io = new IntersectionObserver(([e]) => e?.isIntersecting && setInView(true), { threshold, rootMargin })
     io.observe(el)
     return () => io.disconnect()
-  }, [inView, threshold])
+  }, [inView, threshold, rootMargin])
   return [ref, inView] as const
 }
 
@@ -82,19 +80,3 @@ export function useCountUp(target: number, start: boolean, duration = 1200) {
   }, [target, start, duration, reduce])
   return value
 }
-
-/**
- * Sample scan used by the landing-page demos (hero animation, before/after, pipeline).
- * Comes from the mock seed today; when the backend exists, replace with a bundled static sample
- * so the public page never depends on live customer data.
- */
-export const DEMO_SAMPLE = (() => {
-  const firstPair = (s: (typeof scans)[number]) => s.kernels.filter((k) => k.pair === 0)
-  const graded = scans.filter((s) => s.chalk && firstPair(s).length >= 22 && firstPair(s).length <= 30)
-  const chalkyPair = (s: (typeof scans)[number]) => firstPair(s).filter((k) => (k.r_chalk ?? 0) >= 0.5).length >= 2
-  return graded.find((s) => s.chalk!.count_chalky_pct >= 5 && s.chalk!.count_chalky_pct < 12 && chalkyPair(s)) ?? graded[0] ?? scans.find((s) => s.chalk)!
-})()
-
-/** Kernels of the demo sample's first image pair (what the demos draw) and its whole-kernel reference length. */
-export const DEMO_KERNELS = DEMO_SAMPLE.kernels.filter((k) => k.pair === 0)
-export const DEMO_WHOLE = wholeKernelLength(DEMO_SAMPLE.kernels)

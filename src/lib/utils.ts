@@ -18,7 +18,6 @@ export const fmtDateTime = (iso: string) => dateTime.format(new Date(iso))
 export const fmtDate = (iso: string) => dateOnly.format(new Date(iso))
 export const fmtDayMonth = (iso: string) => dayMonth.format(new Date(iso))
 export const fmtFull = (iso: string) => new Date(iso).toLocaleString('en-US')
-export const fmtPct = (n: number, digits = 2) => `${n.toFixed(digits)}%`
 
 export function timeAgo(iso: string) {
   const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000)

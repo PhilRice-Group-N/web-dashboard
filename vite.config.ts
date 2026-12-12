@@ -29,7 +29,17 @@ export default defineConfig(({ mode }) => {
             { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
           ],
         },
-        workbox: { navigateFallback: '/index.html', globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'] },
+        workbox: {
+          navigateFallback: '/index.html',
+          globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+          // three.js (the 3D prototype model, ~530 KB) is only for the Hardware docs page and About: cache it when first
+          // used instead of downloading it on every first visit.
+          globIgnores: ['**/scene-*.js'],
+          runtimeCaching: [
+            { urlPattern: /\/assets\/.*\.js$/, handler: 'CacheFirst', options: { cacheName: 'lazy-chunks', expiration: { maxEntries: 20 } } },
+            { urlPattern: /\.(?:webp|jpg)$/, handler: 'CacheFirst', options: { cacheName: 'images', expiration: { maxEntries: 40 } } },
+          ],
+        },
       }),
     ],
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },

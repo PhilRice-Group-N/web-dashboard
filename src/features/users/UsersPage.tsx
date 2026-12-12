@@ -397,7 +397,7 @@ function EditUserSheet({ user, isMe, onClose, onNotice }: { user: UserRecord | n
     onSuccess: (u, patch) => {
       void qc.invalidateQueries({ queryKey: ['users'] })
       // The sidebar and top bar show the name from /v1/auth/me; re-read it after editing your own account.
-      if (isMe) void resolveSession()
+      if (isMe) void resolveSession(true)
       const what = patch.is_active === false ? 'deactivated' : patch.is_active === true ? 'reactivated' : 'updated'
       onNotice({ tone: 'ok', text: `${u.display_name} was ${what}.` })
       onClose()

@@ -17,12 +17,10 @@ const LINKS = [
  * the user scrolls or opens the mobile menu. The page must pull its hero up under the header (-mt-14).
  */
 export function PublicHeader({
-  tone = 'dark',
   overlay = false,
   themeToggle = false,
   wide = false,
 }: {
-  tone?: 'dark' | 'light'
   overlay?: boolean
   themeToggle?: boolean
   /** Full-width bar with 5% side padding instead of the centred 7xl container. */
@@ -40,7 +38,7 @@ export function PublicHeader({
     return () => window.removeEventListener('scroll', onScroll)
   }, [overlay])
   const clear = overlay && !scrolled && !open
-  const dark = tone === 'dark' && !clear
+  const dark = !clear
   return (
     <>
       <header
@@ -51,7 +49,7 @@ export function PublicHeader({
       >
         <div className={cn('flex h-14 items-center gap-3 px-4', wide ? 'sm:px-[5%]' : 'mx-auto max-w-7xl sm:px-6')}>
           <Logo tone={dark ? 'light' : 'dark'} className="mr-auto" />
-          <nav className="hidden items-center gap-6 text-[11px] font-semibold tracking-[0.08em] uppercase md:flex">
+          <nav className="hidden items-center gap-6 text-[13px] font-medium md:flex">
             {LINKS.map((l) => (
               <Link key={l.to} to={l.to} className="opacity-85 hover:opacity-100">
                 {l.label}
@@ -95,7 +93,7 @@ export function PublicHeader({
   )
 }
 
-function ThemeToggle({ dark }: { dark: boolean }) {
+export function ThemeToggle({ dark }: { dark: boolean }) {
   const { theme, toggleTheme } = useUi()
   return (
     <button
@@ -112,9 +110,9 @@ function ThemeToggle({ dark }: { dark: boolean }) {
 export function PoweredBy() {
   if (!BRAND.partners.length) return null
   return (
-    <div className="bg-forest">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-        <span className="text-[10px] font-semibold tracking-[0.12em] text-forest-fg/80 uppercase">In collaboration with</span>
+    <div className="relative border-t border-white/10">
+      <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+        <span className="text-xs text-forest-fg/80">In collaboration with</span>
         <div className="flex gap-2">
           {BRAND.partners.map((p) => (
             <span key={p} className="rounded-md bg-surface px-5 py-1.5 text-[11px] font-semibold text-fg">
@@ -129,15 +127,15 @@ export function PoweredBy() {
 
 export function Footer() {
   return (
-    <footer className="bg-forest text-forest-fg">
+    <footer className="border-t border-white/10 bg-forest text-forest-fg">
       <div className="mx-auto max-w-7xl px-4 pt-10 pb-6 sm:px-6">
         <div className="grid grid-cols-2 gap-x-6 gap-y-8 md:grid-cols-[2fr_1fr_1.2fr] md:gap-10">
           <div className="col-span-2 max-w-xs space-y-3 md:col-span-1">
             <Logo />
             <p className="text-xs leading-relaxed text-forest-fg/75">
-              Automated rice chalkiness quantification — RGB-NIR capture on the edge device, kernel-level results in your dashboard.
+              Automated rice chalkiness measurement: RGB-NIR capture on the edge device, kernel-level results in your dashboard.
             </p>
-            <p className="text-[11px] text-forest-fg/60">Aligned with NCT Chapter XVI and PNS/BAFS 290:2025 — image-based estimate</p>
+            <p className="text-[11px] text-forest-fg/60">Aligned with NCT Chapter XVI and PNS/BAFS 290:2025. Grades are image-based estimates.</p>
           </div>
           <FooterCol
             title="Explore"
@@ -158,16 +156,17 @@ export function Footer() {
             ]}
           />
         </div>
-        <div className="mt-8 flex flex-col gap-4 border-t border-white/10 pt-5 md:flex-row md:items-end md:justify-between">
-          <div className="font-serif text-5xl leading-[0.9] text-white/10 select-none sm:text-6xl" aria-hidden>
-            {BRAND.name.replace(/[[\]]/g, '')}
-          </div>
+        <div className="mt-8 flex flex-col gap-4 border-t border-white/10 pt-5 md:flex-row md:justify-end">
           <div className="flex flex-wrap gap-4 text-[11px] text-forest-fg/70">
             <span>
               © {new Date().getFullYear()} {BRAND.name}. All rights reserved.
             </span>
-            <a href="#">Privacy Policy</a>
-            <a href="#">Terms of Service</a>
+            <a href="#" onClick={(e) => e.preventDefault()}>
+              Privacy Policy
+            </a>
+            <a href="#" onClick={(e) => e.preventDefault()}>
+              Terms of Service
+            </a>
           </div>
         </div>
       </div>
@@ -180,7 +179,7 @@ type FooterLink = { label: string } & ({ to: string; hash?: string } | { href: s
 function FooterCol({ title, links }: { title: string; links: FooterLink[] }) {
   return (
     <div className="min-w-0">
-      <div className="mb-3 text-[10px] font-semibold tracking-[0.12em] text-gold uppercase">{title}</div>
+      <div className="mb-3 text-xs font-semibold text-gold">{title}</div>
       <ul className="space-y-2 text-xs">
         {links.map((l) => (
           <li key={l.label} className="truncate">
@@ -221,10 +220,11 @@ export function Section({
   )
 }
 
-export function SectionHead({ eyebrow, title, body, dark }: { eyebrow: string; title: string; body?: string; dark?: boolean }) {
+/** `kicker`: a short sentence-case line above the title, only when it names the section for wayfinding (footer links, "How it works"). */
+export function SectionHead({ kicker, title, body, dark }: { kicker?: string; title: string; body?: string; dark?: boolean }) {
   return (
     <div className="mb-8 max-w-3xl">
-      <div className={cn('eyebrow mb-2', dark && '!text-gold')}>{eyebrow}</div>
+      {kicker && <p className={cn('mb-2 text-sm font-medium', dark ? 'text-gold' : 'text-primary')}>{kicker}</p>}
       <h2 className="font-serif text-3xl leading-tight sm:text-4xl">{title}</h2>
       {body && <p className={cn('mt-3 text-sm leading-relaxed', dark ? 'text-forest-fg/75' : 'text-fg-muted')}>{body}</p>}
     </div>

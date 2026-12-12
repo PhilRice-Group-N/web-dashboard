@@ -9,7 +9,7 @@ import type { createMockProvider } from '@/auth/mockProvider'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/primitives'
 import { cn } from '@/lib/utils'
-import { AuthIntro, AuthLayout, AuthTitle, Field, GoogleButton, inputClass, IntroPanel, Notice, OrDivider, PasswordInput, Terms, Track } from './AuthLayout'
+import { AuthAside, AuthLayout, AuthSwitch, AuthTitle, Field, GoogleButton, inputClass, Notice, OrDivider, PasswordInput, Terms, Track } from './AuthLayout'
 
 export function passwordStrength(pw: string) {
   let score = 0
@@ -89,7 +89,8 @@ export default function RegisterPage() {
             <AuthTitle>Check your email</AuthTitle>
           </div>
           <p className="mt-2 text-sm leading-relaxed text-fg-muted">
-            We sent a confirmation link to <span className="font-medium break-all text-fg">{sentTo}</span>. Open it to finish creating your account.
+            If <span className="font-medium break-all text-fg">{sentTo}</span> can be used for a new account, we sent it a confirmation link. Open it to finish creating your
+            account.
           </p>
           <div className="mt-6">
             <Track stage={2} />
@@ -119,21 +120,18 @@ export default function RegisterPage() {
   return (
     <AuthLayout
       tabs
-      intro={
-        <AuthIntro
-          eyebrow="New account"
+      aside={
+        <AuthAside
           title="Join GrainVision."
           body="Sign up with your name and email. An administrator approves each account and assigns your role: researcher, operator or evaluator."
         >
-          <IntroPanel>
-            <div className="mb-4 text-[10px] font-semibold tracking-[0.12em] text-gold uppercase">How access works</div>
-            <Track stage={1} dark />
-          </IntroPanel>
-        </AuthIntro>
+          <p className="mb-4 font-serif text-lg text-gold">How access works</p>
+          <Track stage={1} dark />
+        </AuthAside>
       }
     >
       <AuthTitle sub="An administrator approves new accounts and assigns your role.">Sign up</AuthTitle>
-      <form onSubmit={handleSubmit(submit)} className="mt-5 space-y-3" noValidate>
+      <form onSubmit={handleSubmit(submit)} className="mt-4 space-y-2.5" noValidate>
         <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
           {text('first', 'First name', 'given-name')}
           {text('last', 'Last name', 'family-name')}
@@ -144,18 +142,18 @@ export default function RegisterPage() {
         </Field>
         <PasswordRules password={password} />
         {error && <Notice>{error}</Notice>}
-        <Button type="submit" caps className="h-11 w-full justify-center" disabled={isSubmitting}>
+        <Button type="submit" className="h-11 w-full justify-center sm:h-9" disabled={isSubmitting}>
           {isSubmitting ? 'Creating account…' : 'Create account'}
         </Button>
       </form>
       <OrDivider />
       <GoogleButton label="Sign up with Google" onClick={google} />
       <Terms />
-      <p className="mt-4 text-sm">
+      <p className="mt-3 text-xs">
         Already a user?{' '}
-        <Link to="/login" className="font-medium text-primary underline-offset-2 hover:underline">
+        <AuthSwitch to="/login" className="font-medium text-primary underline-offset-2 hover:underline">
           Sign in
-        </Link>
+        </AuthSwitch>
       </p>
     </AuthLayout>
   )
@@ -171,10 +169,10 @@ function PasswordRules({ password }: { password: string }) {
     </li>
   )
   return (
-    <div id="password-rules" className="space-y-1 text-xs">
-      <ul>{rule(password.length >= 8, 'At least 8 characters')}</ul>
-      <p className="text-fg-muted">Plus at least one of:</p>
-      <ul className="space-y-1">
+    <div id="password-rules" className="space-y-1 text-[11px]">
+      <p className="text-fg-muted">At least 8 characters, plus one or more of the other three:</p>
+      <ul className="grid grid-cols-2 gap-x-3 gap-y-1">
+        {rule(password.length >= 8, 'At least 8 characters')}
         {rule(/[A-Z]/.test(password) && /[a-z]/.test(password), 'Upper and lower case letters')}
         {rule(/\d/.test(password) && /[^A-Za-z0-9]/.test(password), 'A number and a symbol')}
         {rule(password.length >= 12, '12 or more characters')}

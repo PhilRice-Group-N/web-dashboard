@@ -38,7 +38,7 @@ export function configureAuth(p: AuthProvider) {
 
 const fetchMe = (p: AuthProvider): Promise<Me> => (p.mockMe ? p.mockMe() : request<Me>('/v1/auth/me'))
 
-async function check(p: AuthProvider): Promise<SessionState> {
+async function check(p: AuthProvider, force: boolean): Promise<SessionState> {
   const token = await p.getAccessToken()
   if (!token) {
     // Supabase reports SIGNED_OUT on a later task, which re-runs this check after we already stored
@@ -47,6 +47,12 @@ async function check(p: AuthProvider): Promise<SessionState> {
     return { status: 'signed_out', notice: cur.status === 'signed_out' ? cur.notice : null }
   }
   const email = (await p.getEmail()) ?? ''
+
+  // Every denial is audited server-side (append-only), so don't ask again about a user we already know is
+  // pending or deactivated: sign-in events, focus events and page effects would each cost an audit row.
+  // Only an explicit re-check (`force`) asks again.
+  const cur = useSession.getState().state
+  if (!force && (cur.status === 'pending' || cur.status === 'inactive') && cur.email === email) return cur
 
   const attempt = async (): Promise<SessionState | 'unauthorized'> => {
     try {
@@ -71,10 +77,13 @@ async function check(p: AuthProvider): Promise<SessionState> {
   return result
 }
 
-/** Re-checks the session and updates the store. Concurrent calls share one request. */
-export function resolveSession(): Promise<SessionState> {
+/**
+ * Re-checks the session and updates the store. Concurrent calls share one request. A user already known to be
+ * pending or deactivated is not asked about again unless `force` is set (the "Check again" button).
+ */
+export function resolveSession(force = false): Promise<SessionState> {
   const p = getProvider()
-  inflight ??= check(p)
+  inflight ??= check(p, force)
     .then((state) => {
       useSession.getState().set(state)
       return state

@@ -8,3 +8,10 @@ export const BRAND = {
   email: 'grainvision21@gmail.com',
   phone: '+63 123 456 789',
 }
+
+/** Terrace photo behind the landing hero and the auth pages; it sits under a 75-80% tint, so it is compressed hard. */
+export const TERRACE_PHOTO = {
+  src: '/landing/terraces-1920.webp',
+  srcSet: '/landing/terraces-1080.webp 1080w, /landing/terraces-1920.webp 1920w',
+  sizes: '100vw',
+}

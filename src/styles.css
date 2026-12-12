@@ -113,6 +113,31 @@
   color: var(--fg-muted);
 }
 
+/* Small sentence-case label for data widgets on the public pages. */
+@utility label-muted {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg-muted);
+}
+
+/* Landing page (RiceFall.tsx): sections sit above the rice on its black backdrop, split by a hairline. */
+.rice-page > section {
+  position: relative;
+  z-index: 1;
+  background-color: transparent;
+}
+.rice-page > section + section {
+  border-top: 1px solid rgb(255 255 255 / 0.08);
+}
+
+/* Wide screens keep a gutter on the left for the rice stream. */
+@media (min-width: 1280px) {
+  .rice-page section .max-w-7xl,
+  .rice-page footer .max-w-7xl {
+    padding-left: max(1.5rem, calc(260px - (100% - 80rem) / 2));
+  }
+}
+
 @utility scrollbar-none {
   scrollbar-width: none;
   &::-webkit-scrollbar {
@@ -245,9 +270,6 @@
 }
 
 .anim-overlay[data-state='open'],
-.animate-fade {
-  animation: gv-fade-in 240ms var(--ease-out);
-}
 .anim-overlay[data-state='closed'] {
   animation: gv-fade-out 200ms var(--ease-in) forwards;
 }
@@ -291,19 +313,6 @@ section[id] {
 .svg-anim {
   transform-box: fill-box;
   transform-origin: center;
-}
-@keyframes gv-grain-drop {
-  from {
-    opacity: 0;
-    transform: translateY(-60px) rotate(-12deg);
-  }
-  70% {
-    opacity: 1;
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
 }
 @keyframes gv-box-in {
   from {
@@ -350,18 +359,15 @@ section[id] {
 .anim-rise {
   animation: gv-rise 420ms var(--ease-out) both;
 }
-@keyframes gv-slide-down {
+/* Sign in / sign up content, when switching between them in the shared card. */
+@keyframes gv-auth-in {
   from {
     opacity: 0;
-    transform: translateY(-18px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
+    transform: translateY(4px);
   }
 }
-.anim-slide-down {
-  animation: gv-slide-down 520ms var(--ease-out) both;
+.anim-auth-in {
+  animation: gv-auth-in 260ms var(--ease-out) both;
 }
 .anim-hero-in {
   animation: gv-hero-in 700ms var(--ease-out) both;
@@ -369,7 +375,7 @@ section[id] {
 
 /* ---------- Page transitions (View Transitions API) ----------
    The router wraps each navigation in document.startViewTransition().
-   Pages cross-fade with a slight rise; named regions (sidebar, auth panel) stay put or morph. */
+   Pages cross-fade with a slight rise; named regions (sidebar, tab bar) stay put or morph. */
 @keyframes gv-page-out {
   to {
     opacity: 0;
@@ -397,14 +403,12 @@ section[id] {
 }
 
 ::view-transition-old(root),
-::view-transition-old(app-main),
-::view-transition-old(auth-card) {
+::view-transition-old(app-main) {
   animation: gv-page-out 180ms var(--ease-in) both;
 }
 /* Starts while the old page is still fading, so the two overlap instead of dipping to the background. */
 ::view-transition-new(root),
-::view-transition-new(app-main),
-::view-transition-new(auth-card) {
+::view-transition-new(app-main) {
   animation: gv-page-in 280ms var(--ease-out) 40ms both;
 }
 /* Pages differ in height: don't morph the content box, or both snapshots get stretched to fit it.
@@ -433,6 +437,78 @@ section[id] {
 ::view-transition-group(app-tabbar) {
   animation-duration: 320ms;
   animation-timing-function: var(--ease-out);
+}
+
+/* Signing in: the sign-in page drifts forward and blurs away, then the dashboard assembles: sidebar from the left,
+   header from above, page content rising last. Signing out plays it in reverse. Browsers without
+   view transition types get the ordinary cross-fade. */
+@keyframes gv-auth-leave {
+  to {
+    opacity: 0;
+    transform: scale(1.05);
+    filter: blur(8px);
+  }
+}
+@keyframes gv-auth-arrive {
+  from {
+    opacity: 0;
+    transform: scale(1.05);
+    filter: blur(8px);
+  }
+}
+@keyframes gv-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+}
+@keyframes gv-from-above {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+@keyframes gv-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+  }
+}
+html:active-view-transition-type(sign-in) {
+  &::view-transition-old(root) {
+    animation: gv-auth-leave 420ms var(--ease-in) both;
+  }
+  &::view-transition-new(root) {
+    animation: gv-fade-in 320ms var(--ease-out) 120ms both;
+  }
+  &::view-transition-new(app-sidebar),
+  &::view-transition-new(app-tabbar) {
+    animation: gv-from-left 520ms var(--ease-out) 200ms both;
+  }
+  &::view-transition-new(app-topbar) {
+    animation: gv-from-above 460ms var(--ease-out) 260ms both;
+  }
+  &::view-transition-new(app-main) {
+    animation: gv-rise-in 560ms var(--ease-out) 320ms both;
+  }
+}
+html:active-view-transition-type(sign-out) {
+  &::view-transition-old(app-sidebar),
+  &::view-transition-old(app-tabbar) {
+    animation: gv-from-left 300ms var(--ease-in) reverse both;
+  }
+  &::view-transition-old(app-topbar) {
+    animation: gv-from-above 260ms var(--ease-in) reverse both;
+  }
+  &::view-transition-old(app-main) {
+    animation: gv-rise-in 300ms var(--ease-in) reverse both;
+  }
+  &::view-transition-old(root) {
+    animation: gv-page-out 300ms var(--ease-in) both;
+  }
+  &::view-transition-new(root) {
+    animation: gv-auth-arrive 520ms var(--ease-out) 180ms both;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

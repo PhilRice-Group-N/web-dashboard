@@ -20,9 +20,9 @@ export function GradeCalculator() {
   const result = gradeSample(values)
 
   return (
-    <Section id="grader">
+    <Section id="grader" tone="sand">
       <SectionHead
-        eyebrow="Try the grader · estimated PNS/BAFS 290:2025 grade"
+        kicker="Try the grader: an estimated PNS/BAFS 290:2025 grade"
         title="The strictest factor decides the grade"
         body="Move the sliders to see how the national standard grades a sample. Each factor qualifies for its own grade — the final grade is the worst of them. GrainVision estimates these percentages by kernel count from images; the standard itself grades by weight."
       />
@@ -73,7 +73,7 @@ export function GradeCalculator() {
 
         <Card className="flex flex-col justify-between gap-6 p-5 lg:sticky lg:top-20 lg:self-start">
           <div>
-            <div className="eyebrow">Estimated grade</div>
+            <div className="label-muted">Estimated grade</div>
             <div
               key={result.grade}
               className="anim-rise mt-2 font-serif text-5xl leading-none"
@@ -92,7 +92,7 @@ export function GradeCalculator() {
             </p>
           </div>
           <div>
-            <div className="eyebrow mb-2">Grade ladder</div>
+            <div className="label-muted mb-2">Grade ladder</div>
             <GradeLadder current={result.grade} />
           </div>
           <p className="text-[11px] text-fg-muted">

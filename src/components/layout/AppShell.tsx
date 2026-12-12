@@ -79,7 +79,7 @@ function useSessionWatcher() {
   const navigate = useNavigate()
   const href = useRouterState({ select: (s) => s.location.href })
   useEffect(() => {
-    if (state.status === 'signed_out') navigate({ to: '/login', search: state.notice === 'expired' ? { redirect: href } : {} })
+    if (state.status === 'signed_out') navigate({ to: '/login', search: state.notice === 'expired' ? { redirect: href } : {}, viewTransition: { types: ['sign-out'] } })
     else if (state.status === 'pending' || state.status === 'inactive' || state.status === 'unavailable') navigate({ to: '/account' })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only react to session changes
   }, [state, navigate])

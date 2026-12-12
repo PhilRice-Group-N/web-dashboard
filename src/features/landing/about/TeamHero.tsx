@@ -1,5 +1,5 @@
 /** Group photo of the team (original kept in screenshots/Team/whole_team.png). */
-const TEAM_PHOTO = '/team/whole_team.jpg'
+const TEAM_PHOTO = '/team/whole_team.webp'
 
 export function TeamHero() {
   return (

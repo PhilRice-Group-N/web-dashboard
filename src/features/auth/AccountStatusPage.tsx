@@ -17,17 +17,18 @@ export default function AccountStatusPage() {
 
   useEffect(() => {
     if (state.status === 'active') navigate({ to: homeFor(state.user.role) })
-    else if (state.status === 'signed_out') navigate({ to: '/login' })
+    else if (state.status === 'signed_out') navigate({ to: '/login', viewTransition: { types: ['sign-out'] } })
   }, [state, navigate])
 
   const recheck = async () => {
     setChecking(true)
-    await resolveSession()
-    setChecking(false)
+    await resolveSession(true)
+    // Short cooldown so repeated clicks don't each hit the server (each denial is audited).
+    setTimeout(() => setChecking(false), 3000)
   }
   const leave = async () => {
     await signOut()
-    navigate({ to: '/login' })
+    navigate({ to: '/login', viewTransition: { types: ['sign-out'] } })
   }
 
   const view =
@@ -75,7 +76,7 @@ export default function AccountStatusPage() {
           )}
           <div className="mt-6 flex flex-col gap-2">
             {view.action && (
-              <Button caps className="h-11 justify-center" onClick={recheck} disabled={checking}>
+              <Button className="h-11 justify-center" onClick={recheck} disabled={checking}>
                 {checking ? 'Checking…' : view.action}
               </Button>
             )}
