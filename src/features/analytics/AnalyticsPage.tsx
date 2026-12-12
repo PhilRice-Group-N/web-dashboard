@@ -344,8 +344,8 @@ function SectionLabel({ children, first }: { children: ReactNode; first?: boolea
 }
 
 function BreakdownCard({ data }: { data: AnalyticsData }) {
-  const [by, setBy] = useState<'variety' | 'device' | 'region'>('variety')
-  const rows = by === 'variety' ? data.byVariety : by === 'device' ? data.byDevice : data.byRegion
+  const [by, setBy] = useState<'cultivar' | 'device' | 'region'>('cultivar')
+  const rows = by === 'cultivar' ? data.byCultivar : by === 'device' ? data.byDevice : data.byRegion
   const max = Math.max(1, ...rows.map((r) => r.chalky))
   return (
     <ChartCard title="Chalkiness breakdown" subtitle="Average chalky % per group, most chalky first">
@@ -355,7 +355,7 @@ function BreakdownCard({ data }: { data: AnalyticsData }) {
           onChange={setBy}
           className="mb-4 rounded-lg bg-surface-2 p-1"
           items={[
-            { value: 'variety', label: 'Rice variety' },
+            { value: 'cultivar', label: 'Cultivar' },
             { value: 'device', label: 'Device' },
             { value: 'region', label: 'Region' },
           ]}

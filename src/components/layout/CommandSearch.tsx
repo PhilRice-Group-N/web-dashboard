@@ -4,6 +4,7 @@ import { Dialog } from 'radix-ui'
 import { Cpu, ScanLine, Search } from 'lucide-react'
 import { devices, scans } from '@/mocks/seed'
 import { GRADE_LABEL } from '@/lib/grading'
+import { cultivarLabel } from '@/lib/cultivar'
 import { fmtDateTime, shortId } from '@/lib/utils'
 
 export function CommandSearch({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -14,7 +15,7 @@ export function CommandSearch({ open, onOpenChange }: { open: boolean; onOpenCha
     if (!t) return { devices: devices.slice(0, 4), scans: scans.slice(0, 5) }
     return {
       devices: devices.filter((d) => `${d.name} ${d.id} ${d.region}`.toLowerCase().includes(t)).slice(0, 5),
-      scans: scans.filter((s) => `${s.id} ${s.operator} ${s.grade ?? ''} ${s.variety ?? ''}`.toLowerCase().includes(t)).slice(0, 8),
+      scans: scans.filter((s) => `${s.id} ${s.operator} ${s.grade ?? ''} ${cultivarLabel(s.cultivar, '')}`.toLowerCase().includes(t)).slice(0, 8),
     }
   }, [q])
 
