@@ -30,6 +30,7 @@ import {
   wholeKernelLength,
 } from '@/lib/chalkiness'
 import { cn, downloadFile, shortId, toCsv } from '@/lib/utils'
+import { cultivarLabel } from '@/lib/cultivar'
 import { chartTooltip } from '@/features/analytics/chartTheme'
 
 export default function ScanDetailPage() {
@@ -471,7 +472,7 @@ function RunCard({ scan }: { scan: Scan }) {
           ['Processing time', scan.processingMs != null ? `${(scan.processingMs / 1000).toFixed(1)} s (${Math.round(scan.processingMs / Math.max(1, scan.pairs))} ms/pair)` : '—'],
           ['Image pairs', scan.pairs],
           ['Paddy · foreign matter', `${scan.paddyCount} · ${scan.foreignCount}`],
-          ['Rice variety', scan.variety ?? '—'],
+          ['Cultivar', cultivarLabel(scan.cultivar)],
           ['Operator', scan.operator],
         ].map(([k, v]) => (
           <div key={String(k)} className="flex items-center justify-between gap-3 py-2">

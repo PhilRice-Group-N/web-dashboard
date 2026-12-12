@@ -3,13 +3,28 @@
  *
  * - `VITE_API_BASE_URL`: where the API lives. Leave empty in development: Vite proxies `/v1/*` to the
  *   local backend (see vite.config.ts), so the browser never makes a cross-origin request.
- * - `VITE_USE_MOCKS`: `true` (default) keeps every page on the in-memory mock data. The backend only
- *   serves `/v1/health` so far; flip this per endpoint group as real routes land.
+ * - `VITE_USE_MOCKS`: `true` (default) keeps every page on the in-memory demo data. `false` sends the areas
+ *   the api-server already serves (see `DATA_SOURCES`) to the real server; the rest stay on demo data until
+ *   their endpoints exist.
  *
  * Errors follow the backend's envelope `{ error, message, request_id, details }` (app/errors.py).
  */
 export const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
 export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== 'false'
+
+/**
+ * Where each area of the dashboard gets its data. `live` areas use the api-server when mocks are off; the
+ * others have no backend endpoints yet and always use demo data. Shown in the API pill's tooltip.
+ */
+export const DATA_SOURCES: { area: string; live: boolean }[] = [
+  { area: 'Sign-in and users', live: !USE_MOCKS },
+  { area: 'Cultivars, samples and sessions', live: !USE_MOCKS },
+  { area: 'Results and scan detail', live: false },
+  { area: 'Image upload and grading', live: false },
+  { area: 'Devices', live: false },
+  { area: 'Analytics', live: false },
+  { area: 'Suggestions', live: false },
+]
 
 export class ApiError extends Error {
   constructor(

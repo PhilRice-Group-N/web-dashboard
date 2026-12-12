@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
 import type { Scan } from '@/api/types'
+import { REPLAY_DEVICE_ID } from '@/api'
 import { devices } from '@/mocks/seed'
 import { GrainImage } from '@/components/GrainImage'
 import { ChalkPct, GradeBadge, PendingGrade, StatusBadge } from '@/components/grade'
@@ -9,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/primitives'
 import { FACTORS, FACTOR_LABEL, THRESHOLDS } from '@/lib/grading'
 import { CHALKY_THRESHOLD, MODEL_CONFIG } from '@/lib/chalkiness'
+import { cultivarLabel } from '@/lib/cultivar'
 import { fmtDateTime, shortId } from '@/lib/utils'
 
 export function ScanPreview({ scan, onClose }: { scan: Scan | null; onClose: () => void }) {
@@ -82,10 +84,10 @@ export function ScanPreview({ scan, onClose }: { scan: Scan | null; onClose: () 
             <div className="eyebrow mb-2">Details</div>
             <dl className="divide-y divide-border text-xs">
               {[
-                ['Device', device?.name ?? shortId(scan.deviceId)],
+                ['Device', device?.name ?? (scan.deviceId === REPLAY_DEVICE_ID ? 'Dataset replay (no device)' : shortId(scan.deviceId))],
                 ['Operator', scan.operator],
                 ['Captured', fmtDateTime(scan.capturedAt)],
-                ['Rice variety', scan.variety ?? '—'],
+                ['Cultivar', cultivarLabel(scan.cultivar)],
                 ['Model', `${scan.model.config}, ${MODEL_CONFIG[scan.model.config]}`],
                 ['Image pairs', scan.pairs || '—'],
               ].map(([k, v]) => (
