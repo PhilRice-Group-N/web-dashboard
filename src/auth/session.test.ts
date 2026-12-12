@@ -157,4 +157,14 @@ describe('session against GET /v1/auth/me fixtures', () => {
     await Promise.all([resolveSession(), resolveSession(), resolveSession()])
     expect(fetchMock).toHaveBeenCalledOnce()
   })
+
+  it('a user already known to be pending is not asked again, unless forced', async () => {
+    configureAuth(fakeProvider())
+    fetchMock.mockImplementation(async () => reply(fixture('auth-me-403-not-provisioned')))
+    expect((await resolveSession()).status).toBe('pending')
+    expect((await resolveSession()).status).toBe('pending')
+    expect(fetchMock).toHaveBeenCalledOnce()
+    await resolveSession(true)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
 })

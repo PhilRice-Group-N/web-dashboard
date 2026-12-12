@@ -22,8 +22,9 @@ export default function AccountStatusPage() {
 
   const recheck = async () => {
     setChecking(true)
-    await resolveSession()
-    setChecking(false)
+    await resolveSession(true)
+    // Short cooldown so repeated clicks don't each hit the server (each denial is audited).
+    setTimeout(() => setChecking(false), 3000)
   }
   const leave = async () => {
     await signOut()
