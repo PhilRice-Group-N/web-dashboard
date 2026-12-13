@@ -10,8 +10,12 @@ import { TeamSystemMap } from './about/TeamSystemMap'
 
 /** From the concept proposal. Add the thesis adviser here once confirmed. */
 const PARTNERS = [
-  { kind: 'Host institution', name: 'DA-PhilRice Central Experiment Station', role: 'NCT Rice Quality Laboratory, Science City of Muñoz, Nueva Ecija' },
-  { kind: 'Research collaborators', name: 'Intra-PhilRice', role: 'Reference evaluation and pilot deployment to regional stations' },
+  { kind: 'Host institution', name: 'DA-PhilRice Central Experiment Station', role: 'Rice Chemistry and Food Science Division (RCFSD), Science City of Muñoz, Nueva Ecija' },
+  {
+    kind: 'Research collaborators',
+    name: 'DA-PhilRice RCFSD and Information Systems Division (ISD)',
+    role: 'Reference evaluation by RCFSD analysts and pilot testing at the Los Baños branch station',
+  },
   { kind: 'Predecessor project', name: 'CIT-U dual-spectrum rice grain prototype', role: 'The Raspberry Pi NoIR system this project continues' },
 ]
 

@@ -30,6 +30,9 @@ export const BROKEN_LENGTH_RATIO = 0.5
 
 export const isRice = (k: Kernel) => k.cls !== 'paddy' && k.cls !== 'foreign'
 
+/** True when at least one rice kernel has a measured length in mm (the capture had mm/px calibration). */
+export const hasMeasuredLength = (kernels: Kernel[]) => kernels.some((k) => isRice(k) && k.length_mm != null)
+
 export function wholeKernelLength(kernels: Kernel[]): number {
   const lengths = kernels
     .filter((k): k is Kernel & { length_mm: number } => isRice(k) && k.length_mm != null)

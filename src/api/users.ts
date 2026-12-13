@@ -133,7 +133,7 @@ function seedUsers(): UserRecord[] {
   const fromFixtures = [...usersPage1.response.body.items, userGet.response.body, ...usersPage2.response.body.items] as UserRecord[]
   const extra: [string, Role, boolean][] = [
     ['Operator Muñoz Lab', 'operator', true],
-    ['Operator Isabela Station', 'operator', true],
+    ['Operator Los Baños Station', 'operator', true],
     ['Researcher Chalkiness', 'researcher', true],
     ['Evaluator Panel 2', 'evaluator', true],
     ['Former Operator', 'operator', false],
