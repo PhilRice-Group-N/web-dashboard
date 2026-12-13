@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import goldenFixture from './__fixtures__/kernel-v1-golden-provisional.json'
+import { useSession } from '@/auth/session'
+import { mock as captureMock } from './capture'
+import { getScan } from './index'
+import { mock as pairsMock, REPLAY_MANIFEST_CONTENT } from './pairs'
 import type { ImagePair, KernelRecord, RunFailureCode, RunManifest, RunStatus, RunSweep } from './runs'
+import { isIdempotencyKeyReuse, mock as runsMock, runErrorMessage } from './runs'
+import { sha256Hex } from '@/lib/sha256'
+
+vi.mock('./util', async (importOriginal) => ({ ...(await importOriginal<typeof import('./util')>()), mockLatency: () => Promise.resolve() }))
 
 const golden = goldenFixture.record as unknown as KernelRecord
 
@@ -345,5 +353,220 @@ describe('live run API and getScan()', () => {
     const err = await catchErr(api.getScan(RUN_ID))
     expect(calls).toEqual([{ method: 'GET', path: `/v1/runs/${RUN_ID}` }])
     expect(err).toMatchObject({ name: 'ApiError', status: 404, code: 'not_found' })
+  })
+})
+
+describe('live enqueueRun()', () => {
+  const ARTIFACT_ID = '0f000000-0000-4000-8000-0000000000a1'
+  let runs: typeof import('./runs')
+  let calls: { method: string; path: string; body: unknown }[]
+  let respond: () => Response
+
+  beforeEach(async () => {
+    vi.resetModules()
+    vi.stubEnv('VITE_USE_MOCKS', 'false')
+    vi.stubEnv('VITE_MODEL_ARTIFACT_ID', ARTIFACT_ID)
+    runs = await import('./runs')
+    calls = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        calls.push({ method: init.method ?? 'GET', path: new URL(url, 'http://x').pathname, body: init.body ? JSON.parse(init.body as string) : null })
+        return respond()
+      }),
+    )
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
+
+  const accepted = () => new Response(JSON.stringify({ job_id: 'job-1', run_id: RUN_ID, status: 'queued' }), { status: 202 })
+  const envelope = (status: number, error: string, message: string) => new Response(JSON.stringify({ error, message, request_id: 'req-1' }), { status })
+
+  it('posts exactly the contract body for a paradigm 1 run', async () => {
+    respond = accepted
+    const res = await runs.enqueueRun(PAIR_ID, 'gv-key-1')
+    expect(res).toEqual({ job_id: 'job-1', run_id: RUN_ID, status: 'queued' })
+    expect(calls).toEqual([
+      {
+        method: 'POST',
+        path: '/v1/runs',
+        body: { idempotency_key: 'gv-key-1', image_pair_id: PAIR_ID, model_artifact_id: ARTIFACT_ID, quantification_paradigm: 'paradigm_1_end_to_end', runtime_config: {} },
+      },
+    ])
+  })
+
+  it('sends the same idempotency key on a retry', async () => {
+    respond = () => envelope(503, 'service_unavailable', 'Model file unavailable.')
+    const e = await catchErr(runs.enqueueRun(PAIR_ID, 'gv-key-2'))
+    expect(e).toMatchObject({ name: 'ApiError', status: 503 })
+    respond = accepted
+    await runs.enqueueRun(PAIR_ID, 'gv-key-2')
+    expect(calls.map((c) => (c.body as { idempotency_key: string }).idempotency_key)).toEqual(['gv-key-2', 'gv-key-2'])
+  })
+
+  it('explains 409 idempotency_key_reuse and 503 model file unavailable', async () => {
+    respond = () => envelope(409, 'idempotency_key_reuse', 'Idempotency key was used for another request.')
+    const reuse = await catchErr(runs.enqueueRun(PAIR_ID, 'gv-key-3'))
+    expect(reuse).toMatchObject({ name: 'ApiError', status: 409, code: 'idempotency_key_reuse' })
+    expect(runs.runErrorMessage(reuse)).toMatch(/already used for a different image pair/)
+    expect(runs.isIdempotencyKeyReuse(reuse)).toBe(true)
+
+    respond = () => envelope(503, 'service_unavailable', 'Model file unavailable.')
+    const down = await catchErr(runs.enqueueRun(PAIR_ID, 'gv-key-4'))
+    expect(runs.runErrorMessage(down)).toMatch(/model file or grading worker service is currently unavailable/)
+    expect(runs.isIdempotencyKeyReuse(down)).toBe(false)
+    expect(runs.isIdempotencyKeyReuse(new Error('boom'))).toBe(false)
+  })
+
+  it('sends nothing and returns a setup error when VITE_MODEL_ARTIFACT_ID is missing', async () => {
+    vi.stubEnv('VITE_MODEL_ARTIFACT_ID', '')
+    respond = accepted
+    expect(runs.isModelArtifactConfigured()).toBe(false)
+    const e = await catchErr(runs.enqueueRun(PAIR_ID, 'gv-key-5'))
+    expect(e).toMatchObject({ name: 'ApiError', code: 'model_artifact_not_configured' })
+    expect(runs.runErrorMessage(e)).toMatch(/Set VITE_MODEL_ARTIFACT_ID/)
+    expect(calls).toEqual([])
+  })
+
+  it('rejects an invalid idempotency key before sending', async () => {
+    respond = accepted
+    expect(await catchErr(runs.enqueueRun(PAIR_ID, 'has spaces'))).toMatchObject({ status: 422, code: 'invalid_job_request' })
+    expect(calls).toEqual([])
+  })
+})
+
+describe('live pollRun()', () => {
+  let runs: typeof import('./runs')
+  let polls: number
+  let sequence: Partial<RunStatus>[]
+
+  beforeEach(async () => {
+    vi.resetModules()
+    vi.stubEnv('VITE_USE_MOCKS', 'false')
+    runs = await import('./runs')
+    polls = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        const over = sequence[Math.min(polls, sequence.length - 1)]!
+        polls += 1
+        return new Response(JSON.stringify(baseRun(over)), { status: 200 })
+      }),
+    )
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
+
+  it('polls until the run has succeeded and is sealed', async () => {
+    sequence = [
+      { status: 'queued', sealed: false, finished_at: null },
+      { status: 'running', sealed: false, finished_at: null },
+      { status: 'succeeded', sealed: false },
+      { status: 'succeeded', sealed: true },
+    ]
+    const seen: string[] = []
+    const run = await runs.pollRun(RUN_ID, { intervalMs: 0, onUpdate: (r) => seen.push(`${r.status}:${r.sealed}`) })
+    expect(run).toMatchObject({ status: 'succeeded', sealed: true })
+    expect(seen).toEqual(['queued:false', 'running:false', 'succeeded:false', 'succeeded:true'])
+    expect(polls).toBe(4)
+  })
+
+  it('stops on a failed run', async () => {
+    sequence = [
+      { status: 'running', sealed: false, finished_at: null },
+      { status: 'failed', sealed: false, failure_code: 'inference_failed' },
+    ]
+    const run = await runs.pollRun(RUN_ID, { intervalMs: 0 })
+    expect(run).toMatchObject({ status: 'failed', failure_code: 'inference_failed' })
+    expect(polls).toBe(2)
+  })
+
+  it('stops polling when the signal aborts', async () => {
+    sequence = [{ status: 'queued', sealed: false, finished_at: null }]
+    const ctrl = new AbortController()
+    const p = runs.pollRun(RUN_ID, { intervalMs: 60_000, signal: ctrl.signal, onUpdate: () => ctrl.abort() })
+    await expect(p).rejects.toMatchObject({ name: 'AbortError' })
+    expect(polls).toBe(1)
+
+    const pre = new AbortController()
+    pre.abort()
+    await expect(runs.pollRun(RUN_ID, { signal: pre.signal })).rejects.toMatchObject({ name: 'AbortError' })
+    expect(polls).toBe(1)
+  })
+})
+
+describe('mock run store', () => {
+  const ME = '11111111-1111-4111-8111-111111111111'
+  let pairId: string
+  let n = 0
+
+  beforeEach(async () => {
+    runsMock.reset()
+    pairsMock.reset()
+    captureMock.reset()
+    useSession.getState().set({ status: 'active', user: { id: ME, displayName: 'Qa Tester', email: 'qa.tester@example.com', role: 'operator' } })
+    n += 1
+    const id = (k: number) => `66666666-6666-4666-8666-${String(n * 10 + k).padStart(12, '0')}`
+    const sample = await captureMock.createSample({ sample_id: id(1), sample_code: `RUN-${n}`, is_pilot: true })
+    const session = await captureMock.createSession({ session_id: id(2), sample_id: sample.sample_id, capture_source: 'dataset_replay', started_at: '2026-12-13T08:00:00.000Z' })
+    const png = new Uint8Array(26)
+    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 64, 0, 0, 0, 48, 8, 2])
+    const manifestBytes = new TextEncoder().encode(REPLAY_MANIFEST_CONTENT)
+    const pair = await pairsMock.uploadPair(session.session_id, {
+      rgb: new Blob([png]),
+      frameIndex: 0,
+      manifest: new Blob([manifestBytes]),
+      manifestSha256: await sha256Hex(manifestBytes),
+    })
+    pairId = pair.image_pair_id
+  })
+
+  afterEach(() => runsMock.reset())
+
+  it('moves queued → running → succeeded and publishes a scan that getScan(run_id) opens', async () => {
+    const { run_id, status } = await runsMock.enqueueRun(pairId, 'gv-demo-1')
+    expect(status).toBe('queued')
+    expect(await runsMock.getRun(run_id)).toMatchObject({ status: 'queued', sealed: false })
+    expect(await runsMock.getRun(run_id)).toMatchObject({ status: 'running', sealed: false })
+    const done = await runsMock.getRun(run_id)
+    expect(done).toMatchObject({ status: 'succeeded', sealed: true, failure_code: null, image_pair_id: pairId })
+    expect(done.finished_at).not.toBeNull()
+
+    const scan = await getScan(run_id)
+    expect(scan).toMatchObject({ id: run_id, status: 'graded', pairs: 1, operator: 'Qa Tester', model: { config: 'A', method: 'end_to_end' } })
+    expect(scan.chalk).not.toBeNull()
+  })
+
+  it('replays the same job for the same key and refuses the key for another pair', async () => {
+    const first = await runsMock.enqueueRun(pairId, 'gv-demo-2')
+    const again = await runsMock.enqueueRun(pairId, 'gv-demo-2')
+    expect(again.run_id).toBe(first.run_id)
+    expect(again.job_id).toBe(first.job_id)
+
+    const e = await catchErr(runsMock.enqueueRun('77777777-7777-4777-8777-777777777777', 'gv-demo-2'))
+    expect(e).toMatchObject({ status: 409, code: 'idempotency_key_reuse' })
+    expect(runErrorMessage(e)).toMatch(/already used/)
+    expect(isIdempotencyKeyReuse(e)).toBe(true)
+  })
+
+  it('can finish a run as failed with its failure code', async () => {
+    runsMock.setNextFailure('inference_failed')
+    const { run_id } = await runsMock.enqueueRun(pairId, 'gv-demo-3')
+    await runsMock.getRun(run_id)
+    await runsMock.getRun(run_id)
+    expect(await runsMock.getRun(run_id)).toMatchObject({ status: 'failed', sealed: false, failure_code: 'inference_failed' })
+    expect(await catchErr(getScan(run_id))).toMatchObject({ status: 404 })
+  })
+
+  it('refuses unknown pairs and other operators', async () => {
+    expect(await catchErr(runsMock.enqueueRun('77777777-7777-4777-8777-777777777777', 'gv-demo-4'))).toMatchObject({ status: 422, code: 'invalid_job_request' })
+    useSession.getState().set({ status: 'active', user: { id: '88888888-8888-4888-8888-888888888888', displayName: 'Other', email: 'other@example.com', role: 'operator' } })
+    expect(await catchErr(runsMock.enqueueRun(pairId, 'gv-demo-5'))).toMatchObject({ status: 403, code: 'forbidden' })
   })
 })

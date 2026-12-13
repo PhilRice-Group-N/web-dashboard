@@ -5,14 +5,13 @@
  */
 import { devices, scans, suggestions } from '@/mocks/seed'
 import { FACTORS, GRADES, type Factor, type Grade } from '@/lib/grading'
-import { chalkiness, estimateGrade, estimatedFactors } from '@/lib/chalkiness'
 import { sleep } from '@/lib/utils'
 import { cultivarLabel } from '@/lib/cultivar'
 import { API_BASE, ApiError, USE_MOCKS } from './http'
 import { loadLiveScan } from './runs'
 import { REPLAY_DEVICE_ID } from './util'
 import { useSession } from '@/auth/session'
-import type { AnalyticsFilters, HealthResponse, ResultsQuery, Scan, Suggestion, TestGradingInput } from './types'
+import type { AnalyticsFilters, HealthResponse, ResultsQuery, Scan, Suggestion } from './types'
 
 /** Name used to attribute mock writes (suggestions, test sessions) to the signed-in user. */
 const currentName = () => {
@@ -291,38 +290,5 @@ export async function createSuggestion(input: { title: string; details: string }
 
 // ---------- Test grading ----------
 
-/** Device id on demo results from Test Grading: uploads use the `dataset_replay` source, which has no device. */
+/** Device id on scans from `dataset_replay` sessions: uploads have no physical capture device. */
 export { REPLAY_DEVICE_ID }
-
-/**
- * Demo only: image upload (backend #11) and grading runs (#13–#15) are not on the api-server yet. The sample
- * and session in `input` come from the capture routes, so they are real once mocks are switched off.
- */
-export async function submitTestGrading(input: TestGradingInput): Promise<Scan> {
-  await sleep(1400)
-  const usable = input.pairs.filter((p) => p.white && p.ir)
-  if (!usable.length) throw new ApiError('Add at least one complete RGB + NIR image pair.', 422, 'validation_error')
-  const template = scans.find((s) => s.grade === 'g3') ?? scans.find((s) => s.grade)!
-  const kernels = template.kernels.filter((k) => k.pair < usable.length)
-  const estimate = estimateGrade(kernels)
-  const s: Scan = {
-    ...structuredClone(template),
-    id: crypto.randomUUID(),
-    deviceId: REPLAY_DEVICE_ID,
-    region: 'Dataset replay',
-    operator: input.operator || 'web-tester',
-    cultivar: input.cultivar,
-    status: 'graded',
-    capturedAt: new Date().toISOString(),
-    pairs: usable.length,
-    kernels,
-    chalk: chalkiness(kernels),
-    factors: estimatedFactors(kernels),
-    grade: estimate.grade,
-    limitingFactor: estimate.limitingFactor,
-    paddyCount: kernels.filter((k) => k.cls === 'paddy').length,
-    foreignCount: kernels.filter((k) => k.cls === 'foreign').length,
-  }
-  scans.unshift(s)
-  return s
-}
