@@ -297,8 +297,7 @@ function TaskBody({ assignment, task, onProtocolBlocked, onBack }: { assignment:
     const nextDone = new Set(doneIds)
     nextDone.add(kernel.id)
     setDoneIds(nextDone)
-    if (note) setInfoNotice(note)
-    else setInfoNotice(null)
+    setInfoNotice(note ?? null)
 
     const remaining = kernels.find((k) => !nextDone.has(k.id))
     if (remaining) {

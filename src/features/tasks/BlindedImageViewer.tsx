@@ -186,7 +186,7 @@ export function BlindedImageViewer({
   onSelect: (kernelId: string) => void
 }) {
   const nir = useEvaluatorImageUrl(mode === 'nir' ? nirAssetUrl : null)
-  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
   const [naturalSize, setNaturalSize] = useState<{ width: number; height: number } | null>(null)
 
   const maskSize = useMemo(() => {
@@ -202,10 +202,9 @@ export function BlindedImageViewer({
   const decoded = useMemo(() => decodeKernelMasks(kernels, width, height, stroke), [height, kernels, stroke, width])
 
   useEffect(() => {
-    const canvas = canvasRef.current
     if (!canvas || mode === 'nir' || width <= 0 || height <= 0) return
     paintBlindedOverlay(canvas, width, height, stroke, kernels, decoded, selectedId, doneIds)
-  }, [decoded, doneIds, height, kernels, mode, selectedId, stroke, width])
+  }, [canvas, decoded, doneIds, height, kernels, mode, selectedId, stroke, width])
 
   const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (mode === 'nir' || width <= 0 || height <= 0) return
@@ -277,7 +276,7 @@ export function BlindedImageViewer({
         />
         {width > 0 && height > 0 && (
           <canvas
-            ref={canvasRef}
+            ref={setCanvas}
             width={width}
             height={height}
             onClick={handleClick}
