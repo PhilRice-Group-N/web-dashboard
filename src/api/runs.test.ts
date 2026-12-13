@@ -1,10 +1,11 @@
+import { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import goldenFixture from './__fixtures__/kernel-v1-golden-provisional.json'
 import { useSession } from '@/auth/session'
 import { mock as captureMock } from './capture'
 import { getScan } from './index'
 import { mock as pairsMock, REPLAY_MANIFEST_CONTENT } from './pairs'
-import type { ImagePair, KernelRecord, RunFailureCode, RunManifest, RunStatus, RunSweep } from './runs'
+import type { ImagePair, KernelRecord, RunFailureCode, RunManifest, RunStatus, RunSummary, RunSweep, SampleSummaryResponse } from './runs'
 import { isIdempotencyKeyReuse, mock as runsMock, runErrorMessage } from './runs'
 import { sha256Hex } from '@/lib/sha256'
 
@@ -16,6 +17,7 @@ const RUN_ID = '6f1c2a9e-0000-4000-8000-000000000001'
 const PAIR_ID = '6f1c2a9e-0000-4000-8000-000000000004'
 const SESSION_ID = '6f1c2a9e-0000-4000-8000-000000000003'
 const SAMPLE_ID = '6f1c2a9e-0000-4000-8000-000000000002'
+const CULTIVAR_ID = '6f1c2a9e-0000-4000-8000-000000000009'
 const DEVICE_ID = '6f1c2a9e-0000-4000-8000-000000000010'
 const RGB_SHA = '1'.repeat(64)
 const NIR_SHA = '2'.repeat(64)
@@ -26,11 +28,37 @@ const baseRun = (over: Partial<RunStatus> = {}): RunStatus => ({
   origin: 'server_worker',
   inference_location: 'host_api',
   image_pair_id: PAIR_ID,
+  sample_id: SAMPLE_ID,
+  session_id: SESSION_ID,
+  cultivar: { cultivar_id: CULTIVAR_ID, nsic_code: 'NSIC Rc 222', common_name: 'Tubigan 18', grain_type: 'long' },
+  model_arm: 'D_4ch_early_fusion',
   status: 'succeeded',
   created_at: '2026-12-12T08:00:00.000000Z',
   finished_at: '2026-12-12T08:00:04.000000Z',
   sealed: true,
   failure_code: null,
+  ...over,
+})
+
+const baseSummary = (over: Partial<RunSummary> = {}): RunSummary => ({
+  run_id: RUN_ID,
+  sample_id: SAMPLE_ID,
+  session_id: SESSION_ID,
+  image_pair_id: PAIR_ID,
+  model_arm: 'D_4ch_early_fusion',
+  quantification_paradigm: 'paradigm_1_end_to_end',
+  created_at: '2026-12-12T08:00:00.000000Z',
+  detected_count: 100,
+  eligible_kernel_count: 98,
+  eligible_valid_kernel_count: 96,
+  excluded_kernel_count: 2,
+  invalid_kernel_count: 2,
+  chalky_kernel_count: 12,
+  count_chalky_pct: 12.5,
+  mean_r_chalk: 0.241,
+  area_weighted_chalky_pct: 11.8,
+  comparable_scale_verified: true,
+  official_gravimetric_chalky_pct: null,
   ...over,
 })
 
@@ -185,7 +213,9 @@ describe('live run API and getScan()', () => {
       id: RUN_ID,
       deviceId: api.REPLAY_DEVICE_ID,
       operator: 'Maria Santos',
-      cultivar: { cultivar_id: '', nsic_code: 'NSIC Rc 222', common_name: null },
+      cultivar: { cultivar_id: CULTIVAR_ID, nsic_code: 'NSIC Rc 222', common_name: 'Tubigan 18' },
+      sampleId: SAMPLE_ID,
+      sessionId: SESSION_ID,
       region: '',
       status: 'graded',
       capturedAt: '2026-12-12T07:59:50.000000Z',
@@ -227,13 +257,50 @@ describe('live run API and getScan()', () => {
     expect(scan.deviceId).toBe(DEVICE_ID)
   })
 
+  it('keeps cultivar null for a pilot sample and tolerates 403/404 from GET /v1/sessions/{id}', async () => {
+    for (const sessionStatus of [403, 404] as const) {
+      calls = []
+      respond = (path) => {
+        if (path === `/v1/runs/${RUN_ID}`) return jsonRes(baseRun({ cultivar: null, model_arm: 'A_rgb' }))
+        if (path === `/v1/runs/${RUN_ID}/manifest`) return jsonRes(baseManifest({ manifest: { quantification_paradigm: 'paradigm_1_end_to_end', model_version: '1.0' } }))
+        if (path.startsWith(`/v1/runs/${RUN_ID}/kernels`)) return jsonRes({ items: [golden], next_after: null })
+        if (path === `/v1/image-pairs/${PAIR_ID}`) return jsonRes(basePair())
+        if (path === `/v1/sessions/${SESSION_ID}`) {
+          return jsonRes({ error: sessionStatus === 403 ? 'forbidden' : 'not_found', message: 'Denied.', request_id: 'req-s' }, sessionStatus)
+        }
+        throw new Error(`unexpected path: ${path}`)
+      }
+
+      const scan = await api.getScan(RUN_ID)
+      expect(scan.cultivar).toBeNull()
+      expect(scan.operator).toBe('')
+      expect(scan.sampleId).toBe(SAMPLE_ID)
+      expect(scan.sessionId).toBe(SESSION_ID)
+      expect(scan.model.config).toBe('A')
+      expect(scan.status).toBe('graded')
+      expect(scan.kernels).toHaveLength(1)
+    }
+
+    // Non-403/404 session errors (e.g. 503) still propagate.
+    respond = (path) => {
+      if (path === `/v1/runs/${RUN_ID}`) return jsonRes(baseRun())
+      if (path === `/v1/runs/${RUN_ID}/manifest`) return jsonRes(baseManifest())
+      if (path.startsWith(`/v1/runs/${RUN_ID}/kernels`)) return jsonRes({ items: [golden], next_after: null })
+      if (path === `/v1/image-pairs/${PAIR_ID}`) return jsonRes(basePair())
+      if (path === `/v1/sessions/${SESSION_ID}`) return jsonRes({ error: 'database_unavailable', message: 'Down.', request_id: 'req-503' }, 503)
+      throw new Error(`unexpected path: ${path}`)
+    }
+    expect(await catchErr(api.getScan(RUN_ID))).toMatchObject({ name: 'ApiError', status: 503, code: 'database_unavailable' })
+  })
+
   it.each<[RunStatus['status'], boolean, string]>([
     ['queued', false, 'pending'],
     ['running', false, 'processing'],
     ['succeeded', false, 'processing'],
+    ['cancelled', false, 'cancelled'],
   ])('maps unsealed status %s (sealed=%s) to %s without fetching manifest or kernels', async (status, sealed, expected) => {
     respond = (path) => {
-      if (path === `/v1/runs/${RUN_ID}`) return jsonRes(baseRun({ status, sealed, finished_at: null }))
+      if (path === `/v1/runs/${RUN_ID}`) return jsonRes(baseRun({ status, sealed, finished_at: null, model_arm: null, cultivar: null }))
       throw new Error(`should not fetch ${path} for unsealed run`)
     }
 
@@ -249,7 +316,7 @@ describe('live run API and getScan()', () => {
 
   it('maps a failed run with its failure_code and plain-language explanation', async () => {
     respond = (path) => {
-      if (path === `/v1/runs/${RUN_ID}`) return jsonRes(baseRun({ status: 'failed', sealed: false, failure_code: 'registration_failed' }))
+      if (path === `/v1/runs/${RUN_ID}`) return jsonRes(baseRun({ status: 'failed', sealed: false, failure_code: 'registration_failed', model_arm: null }))
       throw new Error(`should not fetch ${path} for failed run`)
     }
 
@@ -264,7 +331,7 @@ describe('live run API and getScan()', () => {
 
   it('leaves model.config null when model_arm is unknown or absent on a sealed run', async () => {
     respond = (path) => {
-      if (path === `/v1/runs/${RUN_ID}`) return jsonRes(baseRun())
+      if (path === `/v1/runs/${RUN_ID}`) return jsonRes(baseRun({ model_arm: null }))
       if (path === `/v1/runs/${RUN_ID}/manifest`) return jsonRes(baseManifest({ manifest: { quantification_paradigm: 'paradigm_1_end_to_end' } }))
       if (path.startsWith(`/v1/runs/${RUN_ID}/kernels`)) return jsonRes({ items: [], next_after: null })
       if (path === `/v1/image-pairs/${PAIR_ID}`) return jsonRes(basePair())
@@ -353,6 +420,232 @@ describe('live run API and getScan()', () => {
     const err = await catchErr(api.getScan(RUN_ID))
     expect(calls).toEqual([{ method: 'GET', path: `/v1/runs/${RUN_ID}` }])
     expect(err).toMatchObject({ name: 'ApiError', status: 404, code: 'not_found' })
+  })
+
+  it('builds exact GET /v1/runs query strings for every filter with local-midnight bounds and exclusive to', async () => {
+    respond = () => jsonRes({ items: [], next_after: null })
+
+    const fromIso = runs.localDayStartIso('2026-12-10')
+    const toIso = runs.localNextDayStartIso('2026-12-13')
+    expect(fromIso).toBe(new Date(2026, 11, 10, 0, 0, 0, 0).toISOString())
+    expect(toIso).toBe(new Date(2026, 11, 14, 0, 0, 0, 0).toISOString())
+    expect(runs.localNextDayStartIso('2026-12-31')).toBe(new Date(2027, 0, 1, 0, 0, 0, 0).toISOString())
+    // Never date-only strings.
+    expect(fromIso).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+    expect(toIso).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+
+    await runs.listRuns({
+      image_pair_id: PAIR_ID,
+      sample_id: SAMPLE_ID,
+      session_id: SESSION_ID,
+      cultivar_id: CULTIVAR_ID,
+      device_id: DEVICE_ID,
+      from: fromIso,
+      to: toIso,
+      status: 'cancelled',
+      after: '2026-12-12T08:00:00Z|abc',
+      limit: 25,
+    })
+
+    const expectedQs = new URLSearchParams({
+      image_pair_id: PAIR_ID,
+      sample_id: SAMPLE_ID,
+      session_id: SESSION_ID,
+      cultivar_id: CULTIVAR_ID,
+      device_id: DEVICE_ID,
+      from: fromIso!,
+      to: toIso!,
+      status: 'cancelled',
+      after: '2026-12-12T08:00:00Z|abc',
+      limit: '25',
+    }).toString()
+    expect(calls).toEqual([{ method: 'GET', path: `/v1/runs?${expectedQs}` }])
+
+    calls = []
+    const opts = runs.liveRunsQueryOptions({
+      deviceId: DEVICE_ID,
+      cultivarId: CULTIVAR_ID,
+      status: 'succeeded',
+      from: '2026-12-10',
+      to: '2026-12-13',
+      sampleId: SAMPLE_ID,
+      sessionId: SESSION_ID,
+    })
+    await opts.queryFn({ pageParam: null })
+    const expectedFromOpts = new URLSearchParams({
+      sample_id: SAMPLE_ID,
+      session_id: SESSION_ID,
+      cultivar_id: CULTIVAR_ID,
+      device_id: DEVICE_ID,
+      from: fromIso!,
+      to: toIso!,
+      status: 'succeeded',
+      limit: '25',
+    }).toString()
+    expect(calls).toEqual([{ method: 'GET', path: `/v1/runs?${expectedFromOpts}` }])
+  })
+
+  it('resets after cursor whenever any filter changes in liveRunsQueryOptions', async () => {
+    respond = (path) => {
+      if (path.includes('after=cur-1')) return jsonRes({ items: [baseRun({ run_id: 'r2' })], next_after: null })
+      return jsonRes({ items: [baseRun({ run_id: 'r1' })], next_after: 'cur-1' })
+    }
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const filterA = runs.liveRunsQueryOptions({ status: 'succeeded' })
+    const page1 = await qc.fetchInfiniteQuery(filterA)
+    expect(page1.pages).toHaveLength(1)
+    expect(filterA.getNextPageParam(page1.pages[0]!)).toBe('cur-1')
+    // Fetch second page with cursor `cur-1`.
+    await filterA.queryFn({ pageParam: 'cur-1' })
+    expect(calls.map((c) => c.path)).toEqual(['/v1/runs?status=succeeded&limit=25', '/v1/runs?status=succeeded&after=cur-1&limit=25'])
+
+    // Changing any filter yields a new query key and starts without `after`.
+    calls = []
+    const filterB = runs.liveRunsQueryOptions({ status: 'failed' })
+    expect(filterB.queryKey).not.toEqual(filterA.queryKey)
+    await qc.fetchInfiniteQuery(filterB)
+    expect(calls).toEqual([{ method: 'GET', path: '/v1/runs?status=failed&limit=25' }])
+
+    calls = []
+    const filterC = runs.liveRunsQueryOptions({ status: 'failed', sampleId: SAMPLE_ID })
+    expect(filterC.queryKey).not.toEqual(filterB.queryKey)
+    await qc.fetchInfiniteQuery(filterC)
+    expect(calls).toEqual([{ method: 'GET', path: `/v1/runs?sample_id=${SAMPLE_ID}&status=failed&limit=25` }])
+  })
+
+  it('only marks sealed succeeded runs eligible for /summary and limits live getResultsSummary accordingly', async () => {
+    expect(runs.isRunSummaryEligible({ status: 'queued', sealed: false })).toBe(false)
+    expect(runs.isRunSummaryEligible({ status: 'running', sealed: false })).toBe(false)
+    expect(runs.isRunSummaryEligible({ status: 'failed', sealed: false })).toBe(false)
+    expect(runs.isRunSummaryEligible({ status: 'cancelled', sealed: false })).toBe(false)
+    expect(runs.isRunSummaryEligible({ status: 'succeeded', sealed: false })).toBe(false)
+    expect(runs.isRunSummaryEligible({ status: 'succeeded', sealed: true })).toBe(true)
+
+    const queuedRun = baseRun({ run_id: 'r-queued', status: 'queued', sealed: false })
+    const failedRun = baseRun({ run_id: 'r-failed', status: 'failed', sealed: false, failure_code: 'inference_failed' })
+    const unsealedRun = baseRun({ run_id: 'r-unsealed', status: 'succeeded', sealed: false })
+    const sealedRun = baseRun({ run_id: 'r-sealed', status: 'succeeded', sealed: true })
+    const olderSealedRun = baseRun({ run_id: 'r-older', status: 'succeeded', sealed: true })
+
+    const todayFrom = runs.localTodayStartIso()
+    respond = (path) => {
+      if (path === `/v1/runs?from=${encodeURIComponent(todayFrom)}&limit=100`) {
+        return jsonRes({ items: [queuedRun, failedRun, unsealedRun, sealedRun, olderSealedRun], next_after: 'cur-100' })
+      }
+      if (path === '/v1/devices') {
+        return jsonRes([
+          { id: 'd1', display_name: 'Pi 1', hardware_profile: 'pi5', hal_mode: 'pi5_conveyor', status: 'active', last_seen_at: new Date().toISOString(), retired_at: null },
+          { id: 'd2', display_name: 'Pi 2', hardware_profile: 'pi5', hal_mode: 'legacy_pi', status: 'active', last_seen_at: null, retired_at: null },
+          { id: 'd3', display_name: 'Pi 3', hardware_profile: 'pi5', hal_mode: 'replay', status: 'retired', last_seen_at: null, retired_at: '2026-12-01T00:00:00Z' },
+        ])
+      }
+      if (path === '/v1/runs/r-sealed/summary') return jsonRes(baseSummary({ run_id: 'r-sealed', count_chalky_pct: 14.2, mean_r_chalk: 0.312 }))
+      throw new Error(`unexpected path: ${path}`)
+    }
+
+    const summary = await api.getResultsSummary('all')
+    expect(summary).toEqual({
+      mode: 'live',
+      runsToday: 5,
+      runsTodayHasMore: true,
+      online: 1,
+      totalDevices: 2,
+      retiredDevices: 1,
+      latestRun: {
+        runId: 'r-sealed',
+        createdAt: sealedRun.created_at,
+        cultivar: sealedRun.cultivar,
+        modelArm: 'D_4ch_early_fusion',
+        countChalkyPct: 14.2,
+        meanRChalk: 0.312,
+        chalkyKernelCount: 12,
+        eligibleValidKernelCount: 96,
+      },
+    })
+    // Summary was NEVER requested for queued, failed, unsealed, or older runs.
+    expect(calls.filter((c) => c.path.endsWith('/summary'))).toEqual([{ method: 'GET', path: '/v1/runs/r-sealed/summary' }])
+
+    // When today has no sealed runs, falls back to GET /v1/runs?status=succeeded&limit=25.
+    calls = []
+    respond = (path) => {
+      if (path === `/v1/runs?from=${encodeURIComponent(todayFrom)}&limit=100`) return jsonRes({ items: [queuedRun], next_after: null })
+      if (path === '/v1/devices') return jsonRes([])
+      if (path === '/v1/runs?status=succeeded&limit=25') return jsonRes({ items: [olderSealedRun], next_after: null })
+      if (path === '/v1/runs/r-older/summary')
+        return jsonRes(baseSummary({ run_id: 'r-older', count_chalky_pct: null, mean_r_chalk: null, chalky_kernel_count: null, eligible_valid_kernel_count: 0 }))
+      throw new Error(`unexpected path: ${path}`)
+    }
+    const fallback = await api.getResultsSummary('all')
+    expect(fallback).toMatchObject({
+      mode: 'live',
+      runsToday: 1,
+      runsTodayHasMore: false,
+      latestRun: { runId: 'r-older', countChalkyPct: null, meanRChalk: null, eligibleValidKernelCount: 0 },
+    })
+    expect(calls.filter((c) => c.path.endsWith('/summary'))).toEqual([{ method: 'GET', path: '/v1/runs/r-older/summary' }])
+  })
+
+  it('caps concurrent getRunSummary requests at MAX_RUN_SUMMARY_CONCURRENCY (6)', async () => {
+    let inFlight = 0
+    let peak = 0
+    const resolvers: (() => void)[] = []
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const u = new URL(url, 'http://x')
+        inFlight += 1
+        peak = Math.max(peak, inFlight)
+        await new Promise<void>((resolve) => {
+          resolvers.push(() => {
+            inFlight -= 1
+            resolve()
+          })
+        })
+        const id = u.pathname.split('/')[3]!
+        return jsonRes(baseSummary({ run_id: id }))
+      }),
+    )
+
+    const ids = Array.from({ length: 10 }, (_, i) => `run-${i}`)
+    const promises = ids.map((id) => runs.getRunSummary(id))
+
+    // Wait a tick for the initial batch to start.
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(inFlight).toBe(runs.MAX_RUN_SUMMARY_CONCURRENCY)
+    expect(peak).toBe(runs.MAX_RUN_SUMMARY_CONCURRENCY)
+
+    // Drain every pending fetch until all 10 complete.
+    while (resolvers.length > 0) {
+      resolvers.shift()!()
+      await Promise.resolve()
+      await Promise.resolve()
+    }
+
+    const out = await Promise.all(promises)
+    expect(out.map((s) => s.run_id)).toEqual(ids)
+    expect(peak).toBe(6)
+    expect(inFlight).toBe(0)
+  })
+
+  it('requests GET /v1/samples/{sample_id}/summary with optional filters', async () => {
+    const payload: SampleSummaryResponse = {
+      sample_id: SAMPLE_ID,
+      latest_run_summary: baseSummary(),
+      items: [baseSummary()],
+      next_after: null,
+    }
+    respond = () => jsonRes(payload)
+
+    expect(await runs.getSampleSummary(SAMPLE_ID)).toEqual(payload)
+    await runs.getSampleSummary(SAMPLE_ID, { model_arm: 'D_4ch_early_fusion', run_id: RUN_ID, after: 'cur-2', limit: 25 })
+
+    expect(calls).toEqual([
+      { method: 'GET', path: `/v1/samples/${SAMPLE_ID}/summary` },
+      { method: 'GET', path: `/v1/samples/${SAMPLE_ID}/summary?model_arm=D_4ch_early_fusion&run_id=${RUN_ID}&after=cur-2&limit=25` },
+    ])
   })
 })
 

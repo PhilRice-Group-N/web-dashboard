@@ -127,7 +127,7 @@ export function Kpi({
 }
 
 /** Page summary: one lead figure set large, the supporting figures as a ledger beside it (Results, Analytics). */
-export function SummaryBand({ label, value, note, children }: { label: string; value: ReactNode; note?: ReactNode; children: ReactNode }) {
+export function SummaryBand({ label, value, note, columns = 3, children }: { label: string; value: ReactNode; note?: ReactNode; columns?: 3 | 4; children: ReactNode }) {
   return (
     <section aria-label="Summary" className="grid gap-6 border-b border-border pb-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:items-end lg:gap-10">
       <div>
@@ -135,7 +135,16 @@ export function SummaryBand({ label, value, note, children }: { label: string; v
         <p className="mt-1 font-serif text-6xl leading-none tracking-tight sm:text-7xl">{value}</p>
         <p className="mt-2 min-h-5 text-sm text-fg-muted">{note}</p>
       </div>
-      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-border">{children}</dl>
+      <dl
+        className={cn(
+          'grid grid-cols-1 gap-4',
+          columns === 4
+            ? 'sm:grid-cols-2 xl:grid-cols-4 xl:gap-0 xl:divide-x xl:divide-border [&>div]:sm:px-0 [&>div]:xl:px-4 [&>div]:xl:first:pl-0 [&>div]:xl:last:pr-0'
+            : 'sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-border',
+        )}
+      >
+        {children}
+      </dl>
     </section>
   )
 }

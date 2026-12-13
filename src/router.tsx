@@ -1,7 +1,7 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, redirect } from '@tanstack/react-router'
-import { getAnalytics, getResultsSummary, getScan, listDevices, listScans, listSuggestions } from '@/api'
+import { getAnalytics, getResultsSummary, getScan, listDevices, listScans, listSuggestions, USE_MOCKS } from '@/api'
 import { evaluatorAssignmentsQueryOptions } from '@/api/evaluation'
-import { getRunSweep } from '@/api/runs'
+import { getRunSweep, getSampleSummary, liveRunsQueryOptions } from '@/api/runs'
 import { NotFound } from '@/components/layout/NotFound'
 import { RouteError } from '@/components/layout/RouteError'
 import { useAnalytics } from '@/features/analytics/store'
@@ -76,9 +76,23 @@ export const resultsRoute = createRoute({
   getParentRoute: () => app,
   path: '/results',
   beforeLoad: allow('/results'),
-  validateSearch: (s: Record<string, unknown>): { tab?: 'all' | 'attention' } => (s.tab === 'attention' ? { tab: 'attention' } : {}),
-  loaderDeps: ({ search }) => ({ tab: search.tab ?? 'all' }),
+  validateSearch: (s: Record<string, unknown>): { tab?: 'all' | 'attention'; sample?: string; session?: string } => ({
+    ...(s.tab === 'attention' ? { tab: 'attention' } : {}),
+    ...(typeof s.sample === 'string' && s.sample.trim() ? { sample: s.sample.trim() } : {}),
+    ...(typeof s.session === 'string' && s.session.trim() ? { session: s.session.trim() } : {}),
+  }),
+  loaderDeps: ({ search }) => ({
+    tab: search.tab ?? 'all',
+    sample: search.sample,
+    session: search.session,
+  }),
   loader: ({ deps }) => {
+    if (!USE_MOCKS) {
+      return Promise.all([
+        q.ensureInfiniteQueryData(liveRunsQueryOptions({ sampleId: deps.sample, sessionId: deps.session })).catch(() => undefined),
+        q.ensureQueryData({ queryKey: ['results-summary', 'live'], queryFn: () => getResultsSummary('all') }).catch(() => undefined),
+      ])
+    }
     const region = useUi.getState().region
     const query: ResultsQuery = { tab: deps.tab, search: '', deviceId: 'all', chalk: 'all', region }
     return Promise.all([
@@ -95,9 +109,15 @@ export const scanRoute = createRoute({
   // Don't fail the navigation on a bad id — the page renders its own error state.
   loader: async ({ params }) => {
     const scan = await q.ensureQueryData({ queryKey: ['scan', params.scanId], queryFn: () => getScan(params.scanId) }).catch(() => undefined)
+    const tasks: Promise<unknown>[] = []
     if (scan?.live && scan.status === 'graded') {
-      await q.ensureQueryData({ queryKey: ['scan-sweep', params.scanId], queryFn: () => getRunSweep(params.scanId) }).catch(() => undefined)
+      tasks.push(q.ensureQueryData({ queryKey: ['scan-sweep', params.scanId], queryFn: () => getRunSweep(params.scanId) }).catch(() => undefined))
     }
+    if (!USE_MOCKS && scan?.sampleId) {
+      const sampleId = scan.sampleId
+      tasks.push(q.ensureQueryData({ queryKey: ['sample-summary', sampleId], queryFn: () => getSampleSummary(sampleId, { limit: 25 }) }).catch(() => undefined))
+    }
+    if (tasks.length) await Promise.all(tasks)
   },
   component: lazyRouteComponent(() => import('@/features/scans/ScanDetailPage')),
 })

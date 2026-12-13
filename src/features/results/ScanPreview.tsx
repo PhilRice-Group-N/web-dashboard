@@ -2,12 +2,13 @@ import { Link } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
 import type { Scan } from '@/api/types'
 import { REPLAY_DEVICE_ID } from '@/api'
+import { isRunSummaryEligible, mapModelArm, mapRunStatus, runFailureMessage, type RunStatus, type RunSummary } from '@/api/runs'
 import { devices } from '@/mocks/seed'
 import { GrainImage } from '@/components/GrainImage'
 import { ChalkPct, GradeBadge, PendingGrade, StatusBadge } from '@/components/grade'
 import { Sheet } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
-import { Progress } from '@/components/ui/primitives'
+import { Progress, Skeleton } from '@/components/ui/primitives'
 import { FACTORS, FACTOR_LABEL, THRESHOLDS } from '@/lib/grading'
 import { CHALKY_THRESHOLD, MODEL_CONFIG } from '@/lib/chalkiness'
 import { cultivarLabel } from '@/lib/cultivar'
@@ -98,6 +99,159 @@ export function ScanPreview({ scan, onClose }: { scan: Scan | null; onClose: () 
               ))}
             </dl>
           </div>
+        </div>
+      )}
+    </Sheet>
+  )
+}
+
+export function LiveRunPreview({
+  run,
+  summary,
+  summaryLoading,
+  onClose,
+  onFilterSample,
+  onFilterSession,
+}: {
+  run: RunStatus | null
+  summary?: RunSummary
+  summaryLoading?: boolean
+  onClose: () => void
+  onFilterSample?: (sampleId: string) => void
+  onFilterSession?: (sessionId: string) => void
+}) {
+  const status = run ? mapRunStatus(run) : 'pending'
+  const eligible = run ? isRunSummaryEligible(run) : false
+  const config = run ? mapModelArm(run.model_arm) : null
+
+  return (
+    <Sheet
+      open={!!run}
+      onOpenChange={(o) => !o && onClose()}
+      title="Run preview"
+      width="sm:max-w-sm"
+      footer={
+        run && (
+          <Button asChild className="w-full">
+            <Link to="/scans/$scanId" params={{ scanId: run.run_id }}>
+              Open scan <ArrowRight />
+            </Link>
+          </Button>
+        )
+      }
+    >
+      {run && (
+        <div className="space-y-5">
+          {eligible ? (
+            summaryLoading && !summary ? (
+              <Skeleton className="h-16" />
+            ) : summary && summary.count_chalky_pct != null ? (
+              <div>
+                <div className="mb-1 text-xs text-fg-muted">Chalkiness at the {CHALKY_THRESHOLD.toFixed(2)} threshold</div>
+                <div className="flex flex-wrap items-end gap-5">
+                  <div>
+                    <ChalkPct pct={summary.count_chalky_pct} className="font-serif text-4xl font-normal" />
+                    <div className="text-[11px] text-fg-muted">
+                      {summary.chalky_kernel_count ?? 0} of {summary.eligible_valid_kernel_count} valid kernels
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-serif text-2xl tabular-nums">{summary.mean_r_chalk != null ? summary.mean_r_chalk.toFixed(3) : '—'}</div>
+                    <div className="text-[11px] text-fg-muted">mean R_chalk</div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-fg-muted">
+                {summary ? 'No valid rice kernels were measured in this run.' : 'Run summary unavailable. Open the scan for full kernel details.'}
+              </p>
+            )
+          ) : (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 text-xs">
+                <PendingGrade status={status} />
+                <StatusBadge status={status} />
+              </div>
+              {status === 'failed' && <p className="text-xs text-fg-muted">{runFailureMessage(run.failure_code)}</p>}
+            </div>
+          )}
+
+          <div>
+            <div className="eyebrow mb-2">Details</div>
+            <dl className="divide-y divide-border text-xs">
+              <div className="flex justify-between gap-3 py-2">
+                <dt className="text-fg-muted">Run</dt>
+                <dd className="font-mono font-medium">{shortId(run.run_id, 14)}</dd>
+              </div>
+              <div className="flex justify-between gap-3 py-2">
+                <dt className="text-fg-muted">Status</dt>
+                <dd className="font-medium">
+                  <StatusBadge status={status} />
+                </dd>
+              </div>
+              <div className="flex justify-between gap-3 py-2">
+                <dt className="text-fg-muted">Captured</dt>
+                <dd className="font-medium">{fmtDateTime(run.created_at)}</dd>
+              </div>
+              <div className="flex justify-between gap-3 py-2">
+                <dt className="text-fg-muted">Cultivar</dt>
+                <dd className="text-right font-medium">{run.cultivar ? cultivarLabel(run.cultivar) : 'Pilot sample'}</dd>
+              </div>
+              <div className="flex justify-between gap-3 py-2">
+                <dt className="text-fg-muted">Model</dt>
+                <dd className="text-right font-medium">{config ? `${config} · ${MODEL_CONFIG[config]}` : (run.model_arm ?? '—')}</dd>
+              </div>
+              {summary && (
+                <div className="flex justify-between gap-3 py-2">
+                  <dt className="text-fg-muted">Kernels detected</dt>
+                  <dd className="font-medium tabular-nums">{summary.detected_count}</dd>
+                </div>
+              )}
+              {run.sample_id && (
+                <div className="flex items-center justify-between gap-3 py-2">
+                  <dt className="text-fg-muted">Sample</dt>
+                  <dd className="font-mono font-medium">
+                    {onFilterSample ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onFilterSample(run.sample_id!)
+                          onClose()
+                        }}
+                        className="text-primary underline-offset-2 hover:underline"
+                      >
+                        {shortId(run.sample_id, 12)}
+                      </button>
+                    ) : (
+                      shortId(run.sample_id, 12)
+                    )}
+                  </dd>
+                </div>
+              )}
+              {run.session_id && (
+                <div className="flex items-center justify-between gap-3 py-2">
+                  <dt className="text-fg-muted">Session</dt>
+                  <dd className="font-mono font-medium">
+                    {onFilterSession ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onFilterSession(run.session_id!)
+                          onClose()
+                        }}
+                        className="text-primary underline-offset-2 hover:underline"
+                      >
+                        {shortId(run.session_id, 12)}
+                      </button>
+                    ) : (
+                      shortId(run.session_id, 12)
+                    )}
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </div>
+          <p className="text-[11px] text-fg-muted">Estimated PNS grade and per-kernel masks are computed on the scan detail view.</p>
         </div>
       )}
     </Sheet>

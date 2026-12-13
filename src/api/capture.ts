@@ -235,7 +235,7 @@ function seedSamples(): Sample[] {
 export const mock = (() => {
   let cultivars: Cultivar[] = []
   let samples: Sample[] = []
-  let sessions: (CaptureSession & { _cultivar_checked?: boolean })[] = []
+  let sessions: (CaptureSession & { _cultivar_checked?: boolean; _operator_user_id?: string | null })[] = []
 
   const reset = () => {
     cultivars = MOCK_CULTIVARS.map((c) => ({ ...c }))
@@ -246,6 +246,11 @@ export const mock = (() => {
 
   return {
     reset,
+    /** Sets the internal `operator_user_id` on a mock session (for operator-access tests). */
+    setSessionOperator(sessionId: string, operatorUserId: string | null) {
+      const s = sessions.find((x) => x.session_id === sessionId)
+      if (s) s._operator_user_id = operatorUserId
+    },
     async listCultivars(after: string | null | undefined, limit: number): Promise<Page<Cultivar>> {
       await mockLatency()
       principal(CAN_USE)
@@ -309,10 +314,13 @@ export const mock = (() => {
     },
     async getSession(id: string): Promise<CaptureSession> {
       await mockLatency()
-      principal(CAN_USE)
+      const me = principal(CAN_USE)
       const s = sessions.find((x) => x.session_id === id)
       if (!s) return fail(404, 'not_found', 'Session was not found.')
-      const { _cultivar_checked: _, ...out } = s
+      if (me.role === 'operator' && s.created_by_user_id !== me.id && s._operator_user_id !== me.id) {
+        fail(403, 'forbidden', 'This action is not permitted.')
+      }
+      const { _cultivar_checked: _, _operator_user_id: _op, ...out } = s
       return structuredClone(out)
     },
     async createSession(input: CreateSessionInput & { session_id: string }): Promise<CaptureSession> {
@@ -336,7 +344,7 @@ export const mock = (() => {
       if (!sample) return fail(404, 'not_found', 'Sample was not found.')
       if ('cultivar_id' in input && input.cultivar_id !== sample.cultivar_id) fail(409, 'cultivar_mismatch', 'Cultivar does not match the sample.')
       if (replay) {
-        const { _cultivar_checked: _, ...out } = replay
+        const { _cultivar_checked: _, _operator_user_id: _op, ...out } = replay
         return structuredClone(out)
       }
       if (sample.archived_at) fail(409, 'sample_archived', 'Sample is archived.')

@@ -13,7 +13,7 @@ import type { Role } from '@/auth/types'
 import { chalkiness, estimateGrade, estimatedFactors, isRice, type Method, type ModelConfig } from '@/lib/chalkiness'
 import { toAppKernel } from '@/lib/kernels'
 import { MOCK_CULTIVARS, scans } from '@/mocks/seed'
-import { getSession, mock as captureMock, type CaptureSource } from './capture'
+import { getSession, mock as captureMock, type CaptureSession, type CaptureSource } from './capture'
 import { ApiError, USE_MOCKS, request, requestBlob } from './http'
 import { mock as pairsMock, type ImagePair, type QcStatus } from './pairs'
 import type { Scan, ScanStatus } from './types'
@@ -23,7 +23,7 @@ export type { ImagePair, QcStatus }
 
 export type RunOrigin = 'server_worker' | 'edge_import'
 
-export type RunJobStatus = 'queued' | 'running' | 'succeeded' | 'failed'
+export type RunJobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
 
 export type QuantificationParadigm = 'paradigm_1_end_to_end' | 'paradigm_2_modular_nir'
 
@@ -67,6 +67,14 @@ export interface RunEnqueueResponse {
   status: RunJobStatus
 }
 
+/** Cultivar summary embedded on `RunStatus` (`app/schemas/results.py` `RunCultivar`). `null` for pilot samples. */
+export interface RunCultivar {
+  cultivar_id: string
+  nsic_code: string
+  common_name: string | null
+  grain_type: string | null
+}
+
 /** `GET /v1/runs/{run_id}` response and items of `GET /v1/runs` (`app/schemas/results.py` `RunStatus`). */
 export interface RunStatus {
   run_id: string
@@ -74,6 +82,10 @@ export interface RunStatus {
   origin: RunOrigin
   inference_location: string | null
   image_pair_id: string
+  sample_id: string | null
+  session_id: string | null
+  cultivar: RunCultivar | null
+  model_arm: string | null
   status: RunJobStatus
   created_at: string
   finished_at: string | null
@@ -84,12 +96,65 @@ export interface RunStatus {
 /** Query parameters for `GET /v1/runs`. */
 export interface RunListQuery {
   image_pair_id?: string
+  sample_id?: string
+  session_id?: string
+  cultivar_id?: string
+  device_id?: string
+  /** Inclusive lower bound on run creation time (aware ISO-8601). */
+  from?: string
+  /** Exclusive upper bound on run creation time (aware ISO-8601). */
+  to?: string
+  status?: RunJobStatus
   after?: string | null
   limit?: number
 }
 
 /** `GET /v1/runs` cursor-paged response (`app/schemas/results.py` `RunsPage`). */
 export type RunsPage = Page<RunStatus>
+
+/**
+ * Core-computed chalkiness summary of one sealed run (`GET /v1/runs/{run_id}/summary`).
+ * Percentages are 0–100; `mean_r_chalk` is 0–1. Chalky measures are `null` when there are no valid kernels.
+ */
+export interface RunSummary {
+  run_id: string
+  sample_id: string
+  session_id: string
+  image_pair_id: string
+  model_arm: string
+  quantification_paradigm: string
+  created_at: string
+  detected_count: number
+  eligible_kernel_count: number
+  eligible_valid_kernel_count: number
+  excluded_kernel_count: number
+  invalid_kernel_count: number
+  chalky_kernel_count: number | null
+  count_chalky_pct: number | null
+  mean_r_chalk: number | null
+  area_weighted_chalky_pct: number | null
+  comparable_scale_verified: boolean
+  official_gravimetric_chalky_pct: number | null
+}
+
+/** Query parameters for `GET /v1/samples/{sample_id}/summary`. */
+export interface SampleSummaryQuery {
+  model_arm?: string
+  run_id?: string
+  after?: string | null
+  limit?: number
+}
+
+/**
+ * `GET /v1/samples/{sample_id}/summary` response (`app/schemas/results.py` `SampleSummaryResponse`).
+ * One summary per sealed run, newest first — not a pooled whole-sample result (open decision OD-06).
+ */
+export interface SampleSummaryResponse {
+  sample_id: string
+  latest_run_summary: RunSummary | null
+  items: RunSummary[]
+  next_after: string | null
+}
 
 /** COCO compressed binary RLE mask (`size` is `[height, width]`, column-major LEB128/delta `counts`). */
 export interface CocoRle {
@@ -259,7 +324,36 @@ export function mapRunStatus(run: Pick<RunStatus, 'status' | 'sealed'>): ScanSta
   if (run.status === 'queued') return 'pending'
   if (run.status === 'running') return 'processing'
   if (run.status === 'failed') return 'failed'
+  if (run.status === 'cancelled') return 'cancelled'
   return run.sealed ? 'graded' : 'processing'
+}
+
+/** True only for sealed succeeded runs, which are the only runs `GET /v1/runs/{run_id}/summary` serves. */
+export function isRunSummaryEligible(run: Pick<RunStatus, 'status' | 'sealed'>): boolean {
+  return run.status === 'succeeded' && run.sealed
+}
+
+const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/
+
+/** Converts a local `YYYY-MM-DD` date to an aware ISO-8601 timestamp at local midnight (inclusive `from`). */
+export function localDayStartIso(dateStr: string): string | undefined {
+  const m = DATE_ONLY_RE.exec(dateStr.trim())
+  if (!m) return undefined
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, 0, 0, 0)
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString()
+}
+
+/** Converts a local `YYYY-MM-DD` date to local midnight of the day AFTER (exclusive `to`). */
+export function localNextDayStartIso(dateStr: string): string | undefined {
+  const m = DATE_ONLY_RE.exec(dateStr.trim())
+  if (!m) return undefined
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 1, 0, 0, 0, 0)
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString()
+}
+
+/** Aware ISO-8601 timestamp for local midnight at the start of today (or `now`). */
+export function localTodayStartIso(now: Date = new Date()): string {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).toISOString()
 }
 
 const FAILURE_MESSAGES: Record<RunFailureCode, string> = {
@@ -423,16 +517,139 @@ export async function pollRun(runId: string, opts: PollRunOptions = {}): Promise
     const run = await getRun(runId)
     if (signal?.aborted) throw makeAbortError()
     onUpdate?.(run)
-    if (run.status === 'failed' || (run.status === 'succeeded' && run.sealed)) return run
+    if (run.status === 'failed' || run.status === 'cancelled' || (run.status === 'succeeded' && run.sealed)) return run
     await sleepAbortable(intervalMs, signal)
   }
 }
 
 // ---------- Live HTTP reads (and demo-mode getRun) ----------
 
+export const LIVE_RESULTS_PAGE_SIZE = 25
+export const MAX_RUN_SUMMARY_CONCURRENCY = 6
+
+function createLimiter(max: number) {
+  let active = 0
+  const queue: (() => void)[] = []
+
+  const release = () => {
+    const next = queue.shift()
+    if (next) next()
+    else active -= 1
+  }
+
+  return async function run<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    if (signal?.aborted) throw makeAbortError()
+    if (active < max) {
+      active += 1
+    } else {
+      await new Promise<void>((resolve, reject) => {
+        const onAbort = () => {
+          const idx = queue.indexOf(start)
+          if (idx >= 0) queue.splice(idx, 1)
+          reject(makeAbortError())
+        }
+        const start = () => {
+          signal?.removeEventListener('abort', onAbort)
+          resolve()
+        }
+        queue.push(start)
+        signal?.addEventListener('abort', onAbort, { once: true })
+      })
+      if (signal?.aborted) {
+        release()
+        throw makeAbortError()
+      }
+    }
+    try {
+      return await fn()
+    } finally {
+      release()
+    }
+  }
+}
+
+const runSummaryLimiter = createLimiter(MAX_RUN_SUMMARY_CONCURRENCY)
+
+export function listRuns(query: RunListQuery = {}): Promise<RunsPage> {
+  return request(
+    `/v1/runs${qs({
+      image_pair_id: query.image_pair_id,
+      sample_id: query.sample_id,
+      session_id: query.session_id,
+      cultivar_id: query.cultivar_id,
+      device_id: query.device_id,
+      from: query.from,
+      to: query.to,
+      status: query.status,
+      after: query.after,
+      limit: query.limit,
+    })}`,
+  )
+}
+
+export interface LiveRunsFilter {
+  deviceId?: string
+  cultivarId?: string
+  status?: RunJobStatus | 'all'
+  /** Local calendar date `YYYY-MM-DD`. */
+  from?: string
+  /** Local calendar date `YYYY-MM-DD` (converted to exclusive local midnight of the next day). */
+  to?: string
+  sampleId?: string
+  sessionId?: string
+}
+
+/** Converts UI filters into `/v1/runs` query parameters using local-day ISO-8601 bounds. */
+export function toRunListQuery(filters: LiveRunsFilter): Omit<RunListQuery, 'after' | 'limit'> {
+  return {
+    device_id: filters.deviceId && filters.deviceId !== 'all' ? filters.deviceId : undefined,
+    cultivar_id: filters.cultivarId && filters.cultivarId !== 'all' ? filters.cultivarId : undefined,
+    status: filters.status && filters.status !== 'all' ? filters.status : undefined,
+    from: filters.from ? localDayStartIso(filters.from) : undefined,
+    to: filters.to ? localNextDayStartIso(filters.to) : undefined,
+    sample_id: filters.sampleId?.trim() || undefined,
+    session_id: filters.sessionId?.trim() || undefined,
+  }
+}
+
+/** Shared infinite-query options so the router loader and ResultsPage hit the same cache entry and reset `after` on any filter change. */
+export function liveRunsQueryOptions(filters: LiveRunsFilter = {}) {
+  const serverParams = toRunListQuery(filters)
+  const keyParams = {
+    device_id: serverParams.device_id ?? null,
+    cultivar_id: serverParams.cultivar_id ?? null,
+    status: serverParams.status ?? null,
+    from: serverParams.from ?? null,
+    to: serverParams.to ?? null,
+    sample_id: serverParams.sample_id ?? null,
+    session_id: serverParams.session_id ?? null,
+  }
+  return {
+    queryKey: ['runs', keyParams] as const,
+    queryFn: ({ pageParam }: { pageParam: string | null }) => listRuns({ ...serverParams, after: pageParam, limit: LIVE_RESULTS_PAGE_SIZE }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last: RunsPage) => last.next_after,
+  }
+}
+
 export function getRun(id: string): Promise<RunStatus> {
   if (USE_MOCKS) return mock.getRun(id)
   return request(`/v1/runs/${encodeURIComponent(id)}`)
+}
+
+export function getRunSummary(id: string, signal?: AbortSignal): Promise<RunSummary> {
+  return runSummaryLimiter(() => request<RunSummary>(`/v1/runs/${encodeURIComponent(id)}/summary`, { signal }), signal)
+}
+
+export function getSampleSummary(sampleId: string, query: SampleSummaryQuery = {}): Promise<SampleSummaryResponse> {
+  return request(
+    `/v1/samples/${encodeURIComponent(sampleId)}/summary${qs({
+      model_arm: query.model_arm,
+      run_id: query.run_id,
+      after: query.after,
+      limit: query.limit,
+    })}`,
+  )
 }
 
 export function getRunManifest(id: string): Promise<RunManifest> {
@@ -477,18 +694,20 @@ const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : n
 
 /**
  * Loads one live api-server run and adapts it into the dashboard's `Scan` shape.
- * Unsealed runs (`queued`, `running`, `failed`) stop after `GET /v1/runs/{id}`.
+ * Unsealed runs (`queued`, `running`, `failed`, `cancelled`) stop after `GET /v1/runs/{id}`.
+ * `GET /v1/sessions/{id}` 403/404 responses are tolerated so the scan still renders with operator `—`.
  */
 export async function loadLiveScan(id: string): Promise<Scan> {
   const run = await getRun(id)
   const status = mapRunStatus(run)
+  const runCultivar = run.cultivar ? { cultivar_id: run.cultivar.cultivar_id, nsic_code: run.cultivar.nsic_code, common_name: run.cultivar.common_name } : null
 
   if (!run.sealed || status !== 'graded') {
     return {
       id: run.run_id,
       deviceId: '',
       operator: '',
-      cultivar: null,
+      cultivar: runCultivar,
       region: '',
       status,
       failureCode: run.failure_code,
@@ -501,15 +720,26 @@ export async function loadLiveScan(id: string): Promise<Scan> {
       limitingFactor: null,
       paddyCount: 0,
       foreignCount: 0,
-      model: { config: null, method: 'end_to_end', version: '—' },
+      model: { config: mapModelArm(run.model_arm), method: 'end_to_end', version: '—' },
       processingMs: null,
       registrationPx: null,
       seed: 0,
+      sampleId: run.sample_id ?? null,
+      sessionId: run.session_id ?? null,
     }
   }
 
   const [manifest, records, pair] = await Promise.all([getRunManifest(id), listAllRunKernels(id), getImagePair(run.image_pair_id)])
-  const session = await getSession(pair.session_id)
+  const sessionId = run.session_id ?? pair.session_id
+  let session: CaptureSession | null = null
+  if (sessionId) {
+    try {
+      session = await getSession(sessionId)
+    } catch (e) {
+      const errStatus = typeof e === 'object' && e !== null ? (e as { status?: number }).status : undefined
+      if (errStatus !== 403 && errStatus !== 404) throw e
+    }
+  }
 
   const kernels = records.map((r) => toAppKernel(r, { width_px: pair.width_px, height_px: pair.height_px, pair: 0 }))
   const masks: Record<number, { grain: CocoRle; chalk: CocoRle | null }> = {}
@@ -520,7 +750,8 @@ export async function loadLiveScan(id: string): Promise<Scan> {
   const first = records[0]
   const raw = manifest.manifest
   const cultivarCode = str(raw.cultivar_code) ?? first?.cultivar_code ?? null
-  const modelArm = first?.model_arm ?? str(raw.model_arm)
+  const cultivar = run.cultivar !== undefined ? runCultivar : cultivarCode ? { cultivar_id: '', nsic_code: cultivarCode, common_name: null } : null
+  const modelArm = run.model_arm ?? first?.model_arm ?? str(raw.model_arm)
   const paradigm = first?.quantification_paradigm ?? str(raw.quantification_paradigm)
   const modelVersion = first?.model_version ?? str(raw.model_version) ?? '—'
   const registrationPx = first?.registration_residual_px ?? num(raw.registration_residual_px)
@@ -531,10 +762,9 @@ export async function loadLiveScan(id: string): Promise<Scan> {
 
   return {
     id: run.run_id,
-    deviceId: session.capture_source === 'dataset_replay' ? REPLAY_DEVICE_ID : (session.device_id ?? REPLAY_DEVICE_ID),
-    operator: session.created_by_display_name ?? '',
-    // Manifest and kernel records carry only the NSIC code, not the cultivar UUID; the Results cultivar filter in #23 must resolve cultivar_id.
-    cultivar: cultivarCode ? { cultivar_id: '', nsic_code: cultivarCode, common_name: null } : null,
+    deviceId: session ? (session.capture_source === 'dataset_replay' ? REPLAY_DEVICE_ID : (session.device_id ?? REPLAY_DEVICE_ID)) : '',
+    operator: session?.created_by_display_name ?? '',
+    cultivar,
     region: '',
     status: 'graded',
     failureCode: null,
@@ -555,6 +785,8 @@ export async function loadLiveScan(id: string): Promise<Scan> {
     processingMs: null,
     registrationPx,
     seed: 0,
+    sampleId: run.sample_id ?? session?.sample_id ?? first?.sample_id ?? null,
+    sessionId: sessionId ?? null,
     live: {
       assets: { rgb: manifest.assets.rgb, nir: manifest.assets.nir },
       imageSize: { width: pair.width_px, height: pair.height_px },
@@ -696,6 +928,10 @@ export const mock = (() => {
         origin: 'server_worker',
         inference_location: 'host_api',
         image_pair_id: pairId,
+        sample_id: storedPair.sampleId,
+        session_id: storedPair.pair.session_id,
+        cultivar: null,
+        model_arm: 'A_rgb',
         status: 'queued',
         created_at: new Date().toISOString(),
         finished_at: null,
