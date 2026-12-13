@@ -372,7 +372,7 @@ function ChalkinessCard({ scan }: { scan: Scan }) {
       <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
         {[
           ['Chalky', `${c.chalky_count}`],
-          ['Rice kernels', `${c.kernel_count}`],
+          ['Measurable', `${c.kernel_count}`],
           ['Borderline', `${c.borderline_count}`],
         ].map(([k, v]) => (
           <div key={k} className="rounded-lg bg-surface-2 px-2 py-2">
