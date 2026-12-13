@@ -5,7 +5,7 @@ import { mock as captureMock } from './capture'
 import { getScan } from './index'
 import { mock as pairsMock, REPLAY_MANIFEST_CONTENT } from './pairs'
 import type { ImagePair, KernelRecord, RunFailureCode, RunManifest, RunStatus, RunSweep } from './runs'
-import { mock as runsMock, runErrorMessage } from './runs'
+import { isIdempotencyKeyReuse, mock as runsMock, runErrorMessage } from './runs'
 import { sha256Hex } from '@/lib/sha256'
 
 vi.mock('./util', async (importOriginal) => ({ ...(await importOriginal<typeof import('./util')>()), mockLatency: () => Promise.resolve() }))
@@ -412,10 +412,13 @@ describe('live enqueueRun()', () => {
     const reuse = await catchErr(runs.enqueueRun(PAIR_ID, 'gv-key-3'))
     expect(reuse).toMatchObject({ name: 'ApiError', status: 409, code: 'idempotency_key_reuse' })
     expect(runs.runErrorMessage(reuse)).toMatch(/already used for a different image pair/)
+    expect(runs.isIdempotencyKeyReuse(reuse)).toBe(true)
 
     respond = () => envelope(503, 'service_unavailable', 'Model file unavailable.')
     const down = await catchErr(runs.enqueueRun(PAIR_ID, 'gv-key-4'))
     expect(runs.runErrorMessage(down)).toMatch(/model file or grading worker service is currently unavailable/)
+    expect(runs.isIdempotencyKeyReuse(down)).toBe(false)
+    expect(runs.isIdempotencyKeyReuse(new Error('boom'))).toBe(false)
   })
 
   it('sends nothing and returns a setup error when VITE_MODEL_ARTIFACT_ID is missing', async () => {
@@ -549,6 +552,7 @@ describe('mock run store', () => {
     const e = await catchErr(runsMock.enqueueRun('77777777-7777-4777-8777-777777777777', 'gv-demo-2'))
     expect(e).toMatchObject({ status: 409, code: 'idempotency_key_reuse' })
     expect(runErrorMessage(e)).toMatch(/already used/)
+    expect(isIdempotencyKeyReuse(e)).toBe(true)
   })
 
   it('can finish a run as failed with its failure code', async () => {

@@ -162,7 +162,7 @@ describe('pairErrorMessage()', () => {
   })
 
   it('explains an RGB/NIR size mismatch, with dimensions when the server sends them', () => {
-    const withDims = apiErr(422, 'validation_error', 'RGB and NIR image dimensions must match.', { rgb_dimensions: [64, 48], nir_dimensions: [32, 24] })
+    const withDims = apiErr(422, 'pair_dimension_mismatch', 'RGB and NIR image dimensions must match.', { rgb_dimensions: [64, 48], nir_dimensions: [32, 24] })
     expect(pairErrorMessage(withDims)).toBe('RGB (64×48) and NIR (32×24) images must have the exact same pixel dimensions.')
     expect(pairErrorMessage(apiErr(422, 'validation_error', 'RGB and NIR image dimensions must match.'))).toBe('The RGB and NIR images must have the exact same pixel dimensions.')
   })
@@ -237,7 +237,7 @@ describe('mock pair store (same rules as api-server#70)', () => {
 
   it('rejects NIR whose dimensions differ from RGB', async () => {
     const e = await catchErr(upload(png(64, 48, RGB), png(32, 24, GRAY)))
-    expect(e).toMatchObject({ status: 422, code: 'validation_error', details: { rgb_dimensions: [64, 48], nir_dimensions: [32, 24] } })
+    expect(e).toMatchObject({ status: 422, code: 'pair_dimension_mismatch', details: { rgb_dimensions: [64, 48], nir_dimensions: [32, 24] } })
     expect(pairErrorMessage(e)).toBe('RGB (64×48) and NIR (32×24) images must have the exact same pixel dimensions.')
   })
 

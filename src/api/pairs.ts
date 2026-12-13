@@ -141,7 +141,7 @@ export function pairErrorMessage(e: unknown): string {
     if (/rgba|alpha|color mode|bit depth|3-channel/i.test(combined)) {
       return 'RGB images must be 3-channel RGB without an alpha channel (RGBA PNGs, such as screenshots or canvas exports, are rejected). Save as an RGB PNG or JPEG and try again.'
     }
-    if (/dimension|size mismatch|must match/i.test(combined) || 'rgb_dimensions' in err.details) {
+    if (err.code === 'pair_dimension_mismatch' || /dimension|size mismatch|must match/i.test(combined) || 'rgb_dimensions' in err.details) {
       const rgbDims = err.details.rgb_dimensions as [number, number] | undefined
       const nirDims = err.details.nir_dimensions as [number, number] | undefined
       if (Array.isArray(rgbDims) && Array.isArray(nirDims) && rgbDims.length === 2 && nirDims.length === 2) {
@@ -381,7 +381,7 @@ export const mock = (() => {
       const nirProbe = nirBytes ? probeImageBytes(nirBytes, 'nir', isReplay) : null
 
       if (nirProbe && (nirProbe.width !== rgbProbe.width || nirProbe.height !== rgbProbe.height)) {
-        fail(422, 'validation_error', 'RGB and NIR image dimensions must match.', {
+        fail(422, 'pair_dimension_mismatch', 'RGB and NIR image dimensions must match.', {
           rgb_dimensions: [rgbProbe.width, rgbProbe.height],
           nir_dimensions: [nirProbe.width, nirProbe.height],
         })

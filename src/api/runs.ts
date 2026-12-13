@@ -342,6 +342,16 @@ export async function enqueueRun(pairId: string, idempotencyKey: string): Promis
   return request<RunEnqueueResponse>('/v1/runs', { method: 'POST', json: body })
 }
 
+/**
+ * True when `POST /v1/runs` refused the idempotency key because it was already used for a different request.
+ * Retrying with the same key can never succeed, so the caller should switch to a fresh key.
+ */
+export function isIdempotencyKeyReuse(e: unknown): boolean {
+  if (typeof e !== 'object' || e === null || (e as ApiError).name !== 'ApiError') return false
+  const err = e as ApiError
+  return err.status === 409 && err.code === 'idempotency_key_reuse'
+}
+
 /** Plain-language message for `POST /v1/runs` and polling errors. */
 export function runErrorMessage(e: unknown): string {
   if (!(e instanceof ApiError) && !(typeof e === 'object' && e !== null && (e as ApiError).name === 'ApiError')) {
@@ -352,7 +362,7 @@ export function runErrorMessage(e: unknown): string {
     return 'Grading model is not configured. Set VITE_MODEL_ARTIFACT_ID to a registered arm A model artifact UUID in your environment (e.g. .env.local) and restart the dashboard.'
   }
   if (err.status === 409 || err.code === 'idempotency_key_reuse') {
-    return 'This run submission key was already used for a different image pair or model. Add a new pair or start a new session.'
+    return 'This run submission key was already used for a different image pair or model. Retry to submit the run with a new key.'
   }
   if (err.status === 503 || err.code === 'service_unavailable' || err.code === 'database_unavailable') {
     return 'The registered model file or grading worker service is currently unavailable on the server. Check that the model file is present and try again.'

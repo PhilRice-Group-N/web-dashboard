@@ -18,7 +18,7 @@ import {
   type Sample,
 } from '@/api/capture'
 import { pairErrorMessage, uploadPair } from '@/api/pairs'
-import { enqueueRun, isModelArtifactConfigured, mapRunStatus, newIdempotencyKey, pollRun, runErrorMessage, runFailureMessage } from '@/api/runs'
+import { enqueueRun, isIdempotencyKeyReuse, isModelArtifactConfigured, mapRunStatus, newIdempotencyKey, pollRun, runErrorMessage, runFailureMessage } from '@/api/runs'
 import { CultivarSelect } from '@/components/CultivarSelect'
 import { ChalkPct } from '@/components/grade'
 import { PageBody, Topbar } from '@/components/layout/AppShell'
@@ -182,7 +182,8 @@ export default function TestGradingPage() {
     } catch (e) {
       if (ctrl.signal.aborted || (e instanceof Error && e.name === 'AbortError')) return
       const msg = !currentPairId ? pairErrorMessage(e) : runErrorMessage(e)
-      updatePair(pair.key, { stage: 'failed', error: msg })
+      // A reused key is refused for good, so Retry needs a fresh one.
+      updatePair(pair.key, { stage: 'failed', error: msg, ...(isIdempotencyKeyReuse(e) ? { idempotencyKey: newIdempotencyKey() } : {}) })
     } finally {
       if (controllersRef.current.get(pair.key) === ctrl) {
         controllersRef.current.delete(pair.key)
