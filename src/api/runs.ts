@@ -8,12 +8,18 @@
  * - `fixtures/wg3/kernel-v1-schema-draft.json` (48-field `CanonicalKernelRecordV1Draft`)
  * - `openapi/v1.json` (`/v1/runs*` query parameters and draft schemas)
  */
+import { useSession } from '@/auth/session'
+import type { Role } from '@/auth/types'
 import { chalkiness, estimateGrade, estimatedFactors, isRice, type Method, type ModelConfig } from '@/lib/chalkiness'
 import { toAppKernel } from '@/lib/kernels'
-import { getSession, type CaptureSource } from './capture'
-import { request, requestBlob } from './http'
+import { MOCK_CULTIVARS, scans } from '@/mocks/seed'
+import { getSession, mock as captureMock, type CaptureSource } from './capture'
+import { ApiError, USE_MOCKS, request, requestBlob } from './http'
+import { mock as pairsMock, type ImagePair, type QcStatus } from './pairs'
 import type { Scan, ScanStatus } from './types'
-import { qs, REPLAY_DEVICE_ID, type Page } from './util'
+import { mockLatency, newId, qs, REPLAY_DEVICE_ID, type Page } from './util'
+
+export type { ImagePair, QcStatus }
 
 export type RunOrigin = 'server_worker' | 'edge_import'
 
@@ -49,7 +55,7 @@ export interface RunEnqueueRequest {
   image_pair_id: string
   model_artifact_id: string
   quantification_paradigm: QuantificationParadigm
-  /** Allowed keys and structure await `api-server#70`. */
+  /** Allowed keys: conf_threshold, nms_iou_threshold, input_size (see api-server#70). `{}` uses artifact defaults. */
   runtime_config: Record<string, unknown>
   calibration_profile_id?: string | null
 }
@@ -229,26 +235,6 @@ export interface RunSweep {
 /** `GET /v1/runs/{run_id}/export.{format}` path parameter (`app/schemas/results.py` `ExportFormat`). */
 export type ExportFormat = 'json' | 'csv'
 
-export type QcStatus = 'pending' | 'passed' | 'flagged' | 'failed'
-
-/** `GET /v1/image-pairs/{pair_id}` response (`app/schemas/capture.py` `ImagePairResponse`). */
-export interface ImagePair {
-  image_pair_id: string
-  session_id: string
-  frame_index: number
-  rgb_sha256: string
-  nir_sha256: string | null
-  width_px: number
-  height_px: number
-  pairing_method: string
-  captured_at: string | null
-  source_manifest_sha256: string | null
-  qc_status: QcStatus
-  qc_report: Record<string, unknown> | null
-  ingested_via: string
-  created_at: string
-}
-
 // ---------- Mappers ----------
 
 const MODEL_ARM_MAP: Record<string, ModelConfig> = {
@@ -304,9 +290,138 @@ export function runFailureMessage(code: RunFailureCode | string | null | undefin
   return FAILURE_MESSAGES[code as RunFailureCode] ?? `This run failed (${code}).`
 }
 
-// ---------- Live HTTP reads ----------
+// ---------- Run submission, polling & error messages ----------
+
+const IDEMPOTENCY_KEY_RE = /^[\x21-\x7e]{1,200}$/
+const DEMO_MODEL_ARTIFACT_ID = '0f000000-0000-4000-8000-00000000000a'
+
+/** Reads `VITE_MODEL_ARTIFACT_ID` from the Vite environment (trimmed; empty when unset). */
+export function configuredModelArtifactId(): string {
+  return (import.meta.env.VITE_MODEL_ARTIFACT_ID ?? '').trim()
+}
+
+/** True in demo mode or when `VITE_MODEL_ARTIFACT_ID` is set for live runs. */
+export function isModelArtifactConfigured(): boolean {
+  return USE_MOCKS || configuredModelArtifactId().length > 0
+}
+
+/** Generates a printable-ASCII, whitespace-free idempotency key (≤ 200 chars) for one pair's run. */
+export function newIdempotencyKey(): string {
+  return `gv-${newId()}`
+}
+
+/**
+ * Enqueues a `paradigm_1_end_to_end` grading run for an uploaded image pair (`POST /v1/runs`).
+ * Reusing the same `idempotencyKey` with the same `pairId` replays the existing job on the server.
+ * In live mode without `VITE_MODEL_ARTIFACT_ID`, throws a setup error without making any HTTP request.
+ */
+export async function enqueueRun(pairId: string, idempotencyKey: string): Promise<RunEnqueueResponse> {
+  if (!IDEMPOTENCY_KEY_RE.test(idempotencyKey)) {
+    throw new ApiError('Idempotency key must be 1–200 printable ASCII characters with no spaces.', 422, 'invalid_job_request')
+  }
+  if (USE_MOCKS) {
+    return mock.enqueueRun(pairId, idempotencyKey)
+  }
+
+  const modelArtifactId = configuredModelArtifactId()
+  if (!modelArtifactId) {
+    throw new ApiError(
+      'Grading model is not configured. Set VITE_MODEL_ARTIFACT_ID to a registered model artifact UUID in your environment and restart the app.',
+      0,
+      'model_artifact_not_configured',
+    )
+  }
+
+  const body: RunEnqueueRequest = {
+    idempotency_key: idempotencyKey,
+    image_pair_id: pairId,
+    model_artifact_id: modelArtifactId,
+    quantification_paradigm: 'paradigm_1_end_to_end',
+    runtime_config: {},
+  }
+  return request<RunEnqueueResponse>('/v1/runs', { method: 'POST', json: body })
+}
+
+/** Plain-language message for `POST /v1/runs` and polling errors. */
+export function runErrorMessage(e: unknown): string {
+  if (!(e instanceof ApiError) && !(typeof e === 'object' && e !== null && (e as ApiError).name === 'ApiError')) {
+    return e instanceof Error ? e.message : 'Something went wrong while starting the grading run.'
+  }
+  const err = e as ApiError
+  if (err.code === 'model_artifact_not_configured') {
+    return 'Grading model is not configured. Set VITE_MODEL_ARTIFACT_ID to a registered arm A model artifact UUID in your environment (e.g. .env.local) and restart the dashboard.'
+  }
+  if (err.status === 409 || err.code === 'idempotency_key_reuse') {
+    return 'This run submission key was already used for a different image pair or model. Add a new pair or start a new session.'
+  }
+  if (err.status === 503 || err.code === 'service_unavailable' || err.code === 'database_unavailable') {
+    return 'The registered model file or grading worker service is currently unavailable on the server. Check that the model file is present and try again.'
+  }
+  if (err.code === 'calibration_reference_unavailable') {
+    return 'This run requires a calibration profile with NIR reference intensities.'
+  }
+  if (err.status === 422 || err.code === 'invalid_job_request' || err.code === 'validation_error') {
+    return 'The server rejected this grading run request. Check that VITE_MODEL_ARTIFACT_ID matches a registered model and that the uploaded pair is valid.'
+  }
+  if (err.status === 403 || err.code === 'forbidden') {
+    return 'Your account does not have permission to grade this image pair.'
+  }
+  if (err.status === 404 || err.code === 'not_found') {
+    return 'The image pair or grading run was not found.'
+  }
+  return err.status === 0 ? 'Can’t reach the GrainVision server. Check your connection and try again.' : err.message
+}
+
+export interface PollRunOptions {
+  signal?: AbortSignal
+  /** Delay between polls in ms (defaults to 450 ms in demo mode, 1500 ms in live mode). */
+  intervalMs?: number
+  /** Called after each status poll with the latest `RunStatus`. */
+  onUpdate?: (run: RunStatus) => void
+}
+
+function makeAbortError(): Error {
+  const err = new Error('Run polling aborted.')
+  err.name = 'AbortError'
+  return err
+}
+
+function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(makeAbortError())
+  if (ms <= 0) return Promise.resolve()
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(makeAbortError())
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+/**
+ * Polls `GET /v1/runs/{run_id}` until the run is sealed (`succeeded` + `sealed: true`) or `failed`.
+ * Stops immediately when `signal` aborts (e.g. when the component unmounts).
+ */
+export async function pollRun(runId: string, opts: PollRunOptions = {}): Promise<RunStatus> {
+  const { signal, intervalMs = USE_MOCKS ? 450 : 1500, onUpdate } = opts
+  while (true) {
+    if (signal?.aborted) throw makeAbortError()
+    const run = await getRun(runId)
+    if (signal?.aborted) throw makeAbortError()
+    onUpdate?.(run)
+    if (run.status === 'failed' || (run.status === 'succeeded' && run.sealed)) return run
+    await sleepAbortable(intervalMs, signal)
+  }
+}
+
+// ---------- Live HTTP reads (and demo-mode getRun) ----------
 
 export function getRun(id: string): Promise<RunStatus> {
+  if (USE_MOCKS) return mock.getRun(id)
   return request(`/v1/runs/${encodeURIComponent(id)}`)
 }
 
@@ -440,3 +555,187 @@ export async function loadLiveScan(id: string): Promise<Scan> {
     },
   }
 }
+
+// ---------- Mock (development & tests) ----------
+
+function fail(status: number, code: string, message: string, details: Record<string, unknown> = {}): never {
+  throw new ApiError(message, status, code, `mock-${newId().slice(0, 8)}`, details)
+}
+
+const CAN_USE: Role[] = ['admin', 'researcher', 'operator']
+
+function principal(): { id: string; role: Role; displayName: string } {
+  const s = useSession.getState().state
+  if (s.status !== 'active') return fail(401, 'not_authenticated', 'Authentication required.')
+  if (!CAN_USE.includes(s.user.role)) return fail(403, 'forbidden', 'This action is not permitted.')
+  return { id: s.user.id, role: s.user.role, displayName: s.user.displayName }
+}
+
+interface StoredMockRun {
+  run: RunStatus
+  requestFingerprint: string
+  ownerUserId: string
+  ownerDisplayName: string
+  sampleId: string
+  polls: number
+  failWith: RunFailureCode | null
+  published: boolean
+}
+
+export const mock = (() => {
+  const byRunId = new Map<string, StoredMockRun>()
+  const byIdemKey = new Map<string, StoredMockRun>()
+  const addedScanIds = new Set<string>()
+  let nextFailure: RunFailureCode | null = null
+
+  const reset = () => {
+    byRunId.clear()
+    byIdemKey.clear()
+    nextFailure = null
+    if (addedScanIds.size) {
+      for (let i = scans.length - 1; i >= 0; i--) {
+        if (addedScanIds.has(scans[i]!.id)) scans.splice(i, 1)
+      }
+      addedScanIds.clear()
+    }
+  }
+
+  async function publishDemoScan(entry: StoredMockRun) {
+    if (entry.published) return
+    entry.published = true
+    const template = scans.find((s) => s.grade === 'g3') ?? scans.find((s) => s.grade)
+    if (!template) return
+
+    let cultivar = null
+    try {
+      const sample = await captureMock.getSample(entry.sampleId)
+      if (sample.cultivar_id) {
+        const found = MOCK_CULTIVARS.find((c) => c.cultivar_id === sample.cultivar_id)
+        if (found) cultivar = { cultivar_id: found.cultivar_id, nsic_code: found.nsic_code, common_name: found.common_name }
+      }
+    } catch {
+      // Sample lookup is best-effort in demo mode.
+    }
+
+    const kernels = template.kernels.filter((k) => k.pair === 0)
+    const estimate = estimateGrade(kernels)
+    const scan: Scan = {
+      ...structuredClone(template),
+      id: entry.run.run_id,
+      deviceId: REPLAY_DEVICE_ID,
+      region: 'Dataset replay',
+      operator: entry.ownerDisplayName || 'web-tester',
+      cultivar,
+      status: 'graded',
+      failureCode: null,
+      capturedAt: entry.run.created_at,
+      pairs: 1,
+      kernels,
+      chalk: chalkiness(kernels),
+      factors: estimatedFactors(kernels),
+      grade: estimate.grade,
+      limitingFactor: estimate.limitingFactor,
+      paddyCount: kernels.filter((k) => k.cls === 'paddy').length,
+      foreignCount: kernels.filter((k) => k.cls === 'foreign').length,
+      model: { config: 'A', method: 'end_to_end', version: '0.2.0-demo' },
+    }
+    scans.unshift(scan)
+    addedScanIds.add(scan.id)
+  }
+
+  return {
+    reset,
+    /** Forces the next newly enqueued demo run to finish as `failed` with `code` (for tests). */
+    setNextFailure(code: RunFailureCode | null) {
+      nextFailure = code
+    },
+    async enqueueRun(pairId: string, idempotencyKey: string): Promise<RunEnqueueResponse> {
+      await mockLatency()
+      const me = principal()
+      if (!IDEMPOTENCY_KEY_RE.test(idempotencyKey)) {
+        fail(422, 'invalid_job_request', 'Idempotency key must be 1–200 printable non-whitespace ASCII characters.')
+      }
+
+      const compositeKey = `user:${me.id}:${idempotencyKey}`
+      const fingerprint = JSON.stringify({
+        image_pair_id: pairId,
+        model_artifact_id: DEMO_MODEL_ARTIFACT_ID,
+        quantification_paradigm: 'paradigm_1_end_to_end',
+        runtime_config: {},
+      })
+
+      const existing = byIdemKey.get(compositeKey)
+      if (existing) {
+        if (existing.requestFingerprint !== fingerprint) {
+          fail(409, 'idempotency_key_reuse', 'Idempotency key was used for another request.')
+        }
+        return { job_id: existing.run.job_id!, run_id: existing.run.run_id, status: existing.run.status }
+      }
+
+      const storedPair = pairsMock.getPairSync(pairId)
+      if (!storedPair) fail(422, 'invalid_job_request', 'Image pair does not exist.')
+      if (me.role === 'operator' && storedPair.ingestedByUserId !== me.id) {
+        fail(403, 'forbidden', 'This action is not permitted.')
+      }
+
+      const runId = newId()
+      const jobId = newId()
+      const run: RunStatus = {
+        run_id: runId,
+        job_id: jobId,
+        origin: 'server_worker',
+        inference_location: 'host_api',
+        image_pair_id: pairId,
+        status: 'queued',
+        created_at: new Date().toISOString(),
+        finished_at: null,
+        sealed: false,
+        failure_code: null,
+      }
+      const entry: StoredMockRun = {
+        run,
+        requestFingerprint: fingerprint,
+        ownerUserId: me.id,
+        ownerDisplayName: me.displayName,
+        sampleId: storedPair.sampleId,
+        polls: 0,
+        failWith: nextFailure,
+        published: false,
+      }
+      nextFailure = null
+      byRunId.set(runId, entry)
+      byIdemKey.set(compositeKey, entry)
+      return { job_id: jobId, run_id: runId, status: 'queued' }
+    },
+    async getRun(id: string): Promise<RunStatus> {
+      await mockLatency()
+      const me = principal()
+      const entry = byRunId.get(id)
+      if (!entry) fail(404, 'not_found', 'Run result is unavailable.')
+      if (me.role === 'operator' && entry.ownerUserId !== me.id) {
+        fail(403, 'forbidden', 'This action is not permitted.')
+      }
+
+      entry.polls += 1
+      if (entry.polls === 1) {
+        entry.run.status = 'queued'
+      } else if (entry.polls === 2) {
+        entry.run.status = 'running'
+      } else if (entry.run.status !== 'succeeded' && entry.run.status !== 'failed') {
+        entry.run.finished_at = new Date().toISOString()
+        if (entry.failWith) {
+          entry.run.status = 'failed'
+          entry.run.sealed = false
+          entry.run.failure_code = entry.failWith
+        } else {
+          entry.run.status = 'succeeded'
+          entry.run.sealed = true
+          entry.run.failure_code = null
+          await publishDemoScan(entry)
+        }
+      }
+
+      return structuredClone(entry.run)
+    },
+  }
+})()

@@ -137,15 +137,6 @@ export interface AnalyticsFilters {
   region: string | 'all'
 }
 
-export interface TestGradingInput {
-  /** From POST /v1/samples and POST /v1/sessions (real server when mocks are off). */
-  sampleId: string
-  sessionId: string
-  cultivar: CultivarRef | null
-  operator: string
-  pairs: { white: File | null; ir: File | null }[]
-}
-
 /** GET /v1/health (api-server app/schemas/health.py). 503 with the same body when the database is down. */
 export interface HealthResponse {
   status: 'ok' | 'degraded'

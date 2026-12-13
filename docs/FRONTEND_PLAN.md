@@ -48,6 +48,7 @@ Notes from implementation:
 - Broken = rice kernel shorter than **50%** of the sample's whole-kernel length (reference: 75th-percentile rice-kernel length). Confirmed by the team 2026-12-06.
 - "Needs attention" = failed runs, chalky ≥ 10%, or RGB–NIR registration residual > 2 px.
 - Landing demos, Docs defect list and the calculator presets were updated at the same time, since they render the same data (no brewers, R_chalk labels).
+- **Live Test Grading (branch `feat/integration-phase-1`, Refs #22):** when `VITE_USE_MOCKS=false`, Test Grading uploads original RGB (and optional NIR) files via `POST /v1/sessions/{id}/pairs` (`multipart/form-data` with replay manifest and pure-JS SHA-256 fallback), enqueues `paradigm_1_end_to_end` runs via `POST /v1/runs` with `VITE_MODEL_ARTIFACT_ID` (demo arm A, RGB only) and a per-pair `idempotency_key` reused on retry, polls `GET /v1/runs/{id}` until sealed or failed (stopping on unmount), and links each finished pair to `/scans/<run_id>`. Demo mode runs the same pair/run flow against an in-memory store with the server's rules.
 - **Live scan detail (branch `feat/integration-phase-2`, Refs #22):** when `VITE_USE_MOCKS=false`, `/scans/$id` loads a real `api-server` run (`GET /v1/runs/{id}`, manifest, paged `projection=full` kernels, image pair and session), renders authenticated RGB/NIR images with COCO RLE mask overlays on RGB only, reads `/sweep` for the threshold slider, downloads sealed `export.json`/`export.csv`, flags `genuine: false` QC reports as "Unverified QC", and excludes unmeasured (`r_chalk: null`) rice kernels from `chalkiness()`. Results list stays on demo data until #23.
 
 ## Phase 3 — Remaining pages and public content (mock data) — **done, branch `feat/pages-content`**
@@ -99,8 +100,8 @@ Notes from implementation:
 
 | Work                                                                                 | Waits for                                                |
 | ------------------------------------------------------------------------------------ | -------------------------------------------------------- |
-| Results, scan detail, analytics, exports on real data and images                     | `/v1` run fixtures (#12), then runs/kernels/assets (#15) |
-| Test Grading image upload and real runs (sample and session already wired)           | #11, #13                                                 |
+| Results list and analytics on real data                                              | #23                                                      |
+| Test Grading multi-pair sample rollup and arm selector                               | api-server#71; model artifact listing                    |
 | Devices on real data                                                                 | #17, #18 + device-health issue                           |
 | Evaluator blind tasks; agreement (Cohen's κ, accuracy, sensitivity, specificity, F1) | #22; benchmarks #23                                      |
 
