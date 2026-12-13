@@ -22,8 +22,10 @@ import {
   SWEEP_MIN,
   SWEEP_STEP,
   chalkiness,
+  hasMeasuredLength,
   isBorderline,
   isBroken,
+  isRice,
   kernelLabel,
   rChalkColor,
   registrationQuality,
@@ -176,6 +178,8 @@ function ScanDetail({ scan }: { scan: Scan }) {
   const liveRgb = useAuthImageUrl(scan.live?.assets.rgb)
 
   const whole = useMemo(() => wholeKernelLength(scan.kernels), [scan.kernels])
+  const hasLength = useMemo(() => hasMeasuredLength(scan.kernels), [scan.kernels])
+  const riceCount = useMemo(() => scan.kernels.filter(isRice).length, [scan.kernels])
   const pairKernels = useMemo(() => scan.kernels.filter((k) => k.pair === pair), [scan.kernels, pair])
   const borderline = useMemo(
     () =>
@@ -308,7 +312,7 @@ function ScanDetail({ scan }: { scan: Scan }) {
             </Card>
           )}
 
-          <SizeDistribution kernels={scan.kernels} whole={whole} />
+          <SizeDistribution kernels={scan.kernels} whole={whole} hasLength={hasLength} />
         </div>
 
         {/* Right column */}
@@ -317,7 +321,7 @@ function ScanDetail({ scan }: { scan: Scan }) {
           {selectedKernel && <KernelCard kernel={selectedKernel} whole={whole} onClose={() => setSelected(null)} />}
           <RunCard scan={scan} />
           {!USE_MOCKS && scan.sampleId && <SampleRunsCard sampleId={scan.sampleId} currentRunId={scan.id} />}
-          <EstimatedGradeCard scan={scan} />
+          <EstimatedGradeCard scan={scan} hasLength={hasLength} riceCount={riceCount} />
           <ThresholdsTable scan={scan} />
         </div>
       </div>
@@ -358,7 +362,7 @@ function ChalkinessCard({ scan }: { scan: Scan }) {
       <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
         <div>
           <ChalkPct pct={c.count_chalky_pct} className="font-serif text-5xl font-normal" />
-          <div className="text-xs text-fg-muted">chalky kernels (by count)</div>
+          <div className="text-xs text-fg-muted tabular-nums">chalky · of {c.kernel_count} measurable rice kernels</div>
         </div>
         <div>
           <div className="font-serif text-3xl tabular-nums">{c.mean_r_chalk.toFixed(3)}</div>
@@ -368,7 +372,7 @@ function ChalkinessCard({ scan }: { scan: Scan }) {
       <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
         {[
           ['Chalky', `${c.chalky_count}`],
-          ['Rice kernels', `${c.kernel_count}`],
+          ['Measurable', `${c.kernel_count}`],
           ['Borderline', `${c.borderline_count}`],
         ].map(([k, v]) => (
           <div key={k} className="rounded-lg bg-surface-2 px-2 py-2">
@@ -481,7 +485,7 @@ function ThresholdSweep({ scan, threshold, onChange }: { scan: Scan; threshold: 
   )
 }
 
-function SizeDistribution({ kernels, whole }: { kernels: Kernel[]; whole: number }) {
+function SizeDistribution({ kernels, whole, hasLength }: { kernels: Kernel[]; whole: number; hasLength: boolean }) {
   const cutoff = brokenCutoff(whole)
   const bins = useMemo(() => {
     const out = Array.from({ length: 10 }, (_, i) => ({ from: 1.4 + i * 0.6, bin: `${(1.4 + i * 0.6).toFixed(1)}`, count: 0 }))
@@ -492,6 +496,14 @@ function SizeDistribution({ kernels, whole }: { kernels: Kernel[]; whole: number
     }
     return out
   }, [kernels])
+  if (!hasLength) {
+    return (
+      <Card>
+        <CardHeader title={<span className="font-sans text-sm font-semibold">Kernel length</span>} className="pb-2" />
+        <p className="px-4 pb-4 text-xs leading-relaxed text-fg-muted">Kernel length isn’t measured for this run: the capture has no mm-per-pixel calibration yet.</p>
+      </Card>
+    )
+  }
   return (
     <Card>
       <CardHeader
@@ -691,7 +703,7 @@ function SampleRunsCard({ sampleId, currentRunId }: { sampleId: string; currentR
   )
 }
 
-function EstimatedGradeCard({ scan }: { scan: Scan }) {
+function EstimatedGradeCard({ scan, hasLength, riceCount }: { scan: Scan; hasLength: boolean; riceCount: number }) {
   return (
     <Card className="p-4 sm:p-5">
       <div className="eyebrow mb-1">Estimated PNS grade</div>
@@ -711,7 +723,14 @@ function EstimatedGradeCard({ scan }: { scan: Scan }) {
           <div className="eyebrow mt-5 mb-2">Factor breakdown</div>
           <div className="space-y-2">
             {FACTORS.map((f) => (
-              <FactorRow key={f} factor={f} value={scan.factors![f]} limiting={scan.limitingFactor === f} />
+              <FactorRow
+                key={f}
+                factor={f}
+                value={scan.factors![f]}
+                limiting={scan.limitingFactor === f}
+                notMeasured={f === 'broken' && !hasLength}
+                note={f === 'chalky' ? `of all ${riceCount} rice kernels (estimate input)` : undefined}
+              />
             ))}
           </div>
         </>
@@ -720,7 +739,20 @@ function EstimatedGradeCard({ scan }: { scan: Scan }) {
   )
 }
 
-function FactorRow({ factor, value, limiting }: { factor: Factor; value: number; limiting: boolean }) {
+function FactorRow({ factor, value, limiting, notMeasured, note }: { factor: Factor; value: number; limiting: boolean; notMeasured?: boolean; note?: string }) {
+  if (notMeasured) {
+    return (
+      <div className="rounded-lg border border-border bg-surface-2/60 px-3 py-2" style={{ borderLeftWidth: 3, borderLeftColor: 'var(--border)' }}>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="flex items-center gap-2 font-semibold text-fg-muted">
+            {FACTOR_LABEL[factor]}
+            {factor === 'broken' && <span className="text-[10px] font-normal text-fg-muted">(from length)</span>}
+          </span>
+          <span className="text-fg-muted">Not measured</span>
+        </div>
+      </div>
+    )
+  }
   const g = gradeForFactor(factor, value)
   const better = nextBetterGrade(g)
   const within = g === 'premium'
@@ -757,6 +789,7 @@ function FactorRow({ factor, value, limiting }: { factor: Factor; value: number;
         <div className="h-full rounded-full" style={{ width: `${Math.min(100, (value / scaleMax) * 100)}%`, background: barColor }} />
         <span className="absolute top-[-2px] h-2.5 w-px bg-fg/50" style={{ left: `${premiumMark}%` }} />
       </div>
+      {note && <div className="mt-1.5 text-[11px] text-fg-muted tabular-nums">{note}</div>}
     </div>
   )
 }

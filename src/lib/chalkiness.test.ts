@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Kernel } from '@/api/types'
-import { CHALKY_THRESHOLD, chalkiness, estimateGrade, estimatedFactors, isBorderline, isBroken, kernelLabel, sweep, wholeKernelLength } from './chalkiness'
+import { CHALKY_THRESHOLD, chalkiness, estimateGrade, estimatedFactors, hasMeasuredLength, isBorderline, isBroken, kernelLabel, sweep, wholeKernelLength } from './chalkiness'
 import { FACTORS, gradeSample } from './grading'
 
 let n = 0
@@ -95,6 +95,12 @@ describe('broken estimate', () => {
     expect(wholeKernelLength(unmeasured)).toBe(0)
     expect(wholeKernelLength([...measured, ...unmeasured])).toBe(wholeKernelLength(measured))
     expect(isBroken(k({ length_mm: null }), 6.4)).toBe(false)
+  })
+
+  it('reports whether any rice kernel has a measured length and ignores paddy and foreign matter', () => {
+    expect(hasMeasuredLength([])).toBe(false)
+    expect(hasMeasuredLength([k({ length_mm: null }), k({ cls: 'paddy', length_mm: 9, r_chalk: null }), k({ cls: 'foreign', length_mm: 3, r_chalk: null })])).toBe(false)
+    expect(hasMeasuredLength([k({ length_mm: null }), k({ length_mm: 6.2 })])).toBe(true)
   })
 })
 
