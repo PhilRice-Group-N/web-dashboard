@@ -376,7 +376,7 @@ export async function loadLiveScan(id: string): Promise<Scan> {
       limitingFactor: null,
       paddyCount: 0,
       foreignCount: 0,
-      model: { config: 'D', method: 'end_to_end', version: '—' },
+      model: { config: null, method: 'end_to_end', version: '—' },
       processingMs: null,
       registrationPx: null,
       seed: 0,
@@ -408,6 +408,7 @@ export async function loadLiveScan(id: string): Promise<Scan> {
     id: run.run_id,
     deviceId: session.capture_source === 'dataset_replay' ? REPLAY_DEVICE_ID : (session.device_id ?? REPLAY_DEVICE_ID),
     operator: session.created_by_display_name ?? '',
+    // Manifest and kernel records carry only the NSIC code, not the cultivar UUID; the Results cultivar filter in #23 must resolve cultivar_id.
     cultivar: cultivarCode ? { cultivar_id: '', nsic_code: cultivarCode, common_name: null } : null,
     region: '',
     status: 'graded',
@@ -422,7 +423,7 @@ export async function loadLiveScan(id: string): Promise<Scan> {
     paddyCount: kernels.filter((k) => k.cls === 'paddy').length,
     foreignCount: kernels.filter((k) => k.cls === 'foreign').length,
     model: {
-      config: mapModelArm(modelArm) ?? 'D',
+      config: mapModelArm(modelArm),
       method: mapQuantificationMethod(paradigm),
       version: modelVersion,
     },

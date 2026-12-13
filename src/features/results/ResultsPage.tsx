@@ -210,7 +210,7 @@ export default function ResultsPage() {
                         <td className="px-4 py-3">
                           <StatusText status={s.status} />
                         </td>
-                        <td className="px-4 py-3 font-medium">{s.model.config}</td>
+                        <td className="px-4 py-3 font-medium">{s.model.config ?? '—'}</td>
                         <td className="px-4 py-3 font-mono text-fg-muted" title={deviceName[s.deviceId]}>
                           {s.deviceId === REPLAY_DEVICE_ID ? <span className="font-sans">Replay</span> : shortId(s.deviceId)}
                         </td>

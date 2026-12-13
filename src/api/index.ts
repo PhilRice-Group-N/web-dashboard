@@ -66,7 +66,9 @@ export async function listScans(q: ResultsQuery): Promise<Scan[]> {
     if (q.from && s.capturedAt < q.from) return false
     if (q.to && s.capturedAt > `${q.to}T23:59:59`) return false
     if (term) {
-      const hay = [s.id, s.deviceId, s.operator, cultivarLabel(s.cultivar, ''), s.grade ?? '', s.limitingFactor ?? '', s.status, `model ${s.model.config}`].join(' ').toLowerCase()
+      const hay = [s.id, s.deviceId, s.operator, cultivarLabel(s.cultivar, ''), s.grade ?? '', s.limitingFactor ?? '', s.status, s.model.config ? `model ${s.model.config}` : '']
+        .join(' ')
+        .toLowerCase()
       if (!hay.includes(term)) return false
     }
     return true

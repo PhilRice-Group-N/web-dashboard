@@ -52,7 +52,7 @@ export interface Kernel {
 }
 
 export interface RunModel {
-  config: ModelConfig
+  config: ModelConfig | null
   method: Method
   version: string
 }

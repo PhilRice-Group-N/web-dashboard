@@ -236,6 +236,7 @@ describe('live run API and getScan()', () => {
     expect(scan.kernels).toEqual([])
     expect(scan.region).toBe('')
     expect(scan.processingMs).toBeNull()
+    expect(scan.model.config).toBeNull()
   })
 
   it('maps a failed run with its failure_code and plain-language explanation', async () => {
@@ -248,8 +249,23 @@ describe('live run API and getScan()', () => {
     expect(calls).toEqual([{ method: 'GET', path: `/v1/runs/${RUN_ID}` }])
     expect(scan.status).toBe('failed')
     expect(scan.chalk).toBeNull()
+    expect(scan.model.config).toBeNull()
     expect(scan.failureCode).toBe('registration_failed')
     expect(runs.runFailureMessage(scan.failureCode)).toMatch(/RGB.*NIR|align/i)
+  })
+
+  it('leaves model.config null when model_arm is unknown or absent on a sealed run', async () => {
+    respond = (path) => {
+      if (path === `/v1/runs/${RUN_ID}`) return jsonRes(baseRun())
+      if (path === `/v1/runs/${RUN_ID}/manifest`) return jsonRes(baseManifest({ manifest: { quantification_paradigm: 'paradigm_1_end_to_end' } }))
+      if (path.startsWith(`/v1/runs/${RUN_ID}/kernels`)) return jsonRes({ items: [], next_after: null })
+      if (path === `/v1/image-pairs/${PAIR_ID}`) return jsonRes(basePair())
+      if (path === `/v1/sessions/${SESSION_ID}`) return jsonRes(baseSession())
+      throw new Error(`unexpected path: ${path}`)
+    }
+
+    const scan = await api.getScan(RUN_ID)
+    expect(scan.model.config).toBeNull()
   })
 
   it('maps every model_arm value A–D and returns null for unknown arms', () => {

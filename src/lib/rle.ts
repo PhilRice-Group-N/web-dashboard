@@ -2,7 +2,7 @@
  * Lossless COCO compressed binary RLE mask decoder (column-major LEB128/delta-2).
  *
  * Matches the backend `gv-kernel-v1.0` `grain_mask_rle` and `clipped_chalk_rle` format (`size: [height, width]`,
- * string `counts`), returning a row-major `Uint8Array` (`data[y * width + x]` is `0` or `1`) ready for canvas rendering.
+ * string `counts`), returning row-major `Uint8Array` masks (`0` or `1`) ready for canvas rendering.
  */
 import type { CocoRle } from '@/api/runs'
 
@@ -21,8 +21,25 @@ export interface DecodedMask {
   data: Uint8Array
 }
 
-/** Decode a COCO compressed binary RLE object into a row-major 2D mask (`0`/`1` bytes). */
-export function decodeCocoRle(rle: CocoRle, maxPixels = MAX_RLE_PIXELS): DecodedMask {
+export interface PixelBox {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+}
+
+export interface CroppedMask {
+  /** Top-left image coordinate of the crop. */
+  x0: number
+  y0: number
+  /** Crop width and height in pixels (clamped to the image bounds). */
+  w: number
+  h: number
+  /** Row-major binary mask of length `w * h` (`data[(y - y0) * w + (x - x0)]` is `0` or `1`). */
+  data: Uint8Array
+}
+
+function parseCocoRle(rle: CocoRle, maxPixels: number): { height: number; width: number; cnts: number[] } {
   const { size, counts } = rle
   if (!Array.isArray(size) || size.length !== 2) {
     throw new RangeError("RLE 'size' must be a 2-element [height, width] tuple.")
@@ -69,7 +86,13 @@ export function decodeCocoRle(rle: CocoRle, maxPixels = MAX_RLE_PIXELS): Decoded
     throw new Error(`Decoded RLE run sum ${total} does not equal mask area ${area}.`)
   }
 
-  const data = new Uint8Array(area)
+  return { height, width, cnts }
+}
+
+/** Decode a COCO compressed binary RLE object into a full row-major 2D mask (`0`/`1` bytes). */
+export function decodeCocoRle(rle: CocoRle, maxPixels = MAX_RLE_PIXELS): DecodedMask {
+  const { height, width, cnts } = parseCocoRle(rle, maxPixels)
+  const data = new Uint8Array(height * width)
   let idx = 0
   let val = 0
   for (const run of cnts) {
@@ -87,6 +110,52 @@ export function decodeCocoRle(rle: CocoRle, maxPixels = MAX_RLE_PIXELS): Decoded
     idx += run
     val ^= 1
   }
-
   return { height, width, data }
+}
+
+/**
+ * Decode a COCO compressed binary RLE mask directly into a bounding-box crop (`{ x0, y0, w, h, data }`)
+ * expanded by `margin` pixels and clamped to the image bounds, without allocating the full-frame buffer.
+ */
+export function cropMask(rle: CocoRle, box: PixelBox, margin = 0, maxPixels = MAX_RLE_PIXELS): CroppedMask {
+  const { height, width, cnts } = parseCocoRle(rle, maxPixels)
+  const m = Math.max(0, Math.floor(margin))
+  const x0 = Math.max(0, Math.min(width, Math.floor(box.x1) - m))
+  const y0 = Math.max(0, Math.min(height, Math.floor(box.y1) - m))
+  const xEnd = Math.max(x0, Math.min(width, Math.ceil(box.x2) + m))
+  const yEnd = Math.max(y0, Math.min(height, Math.ceil(box.y2) + m))
+  const w = xEnd - x0
+  const h = yEnd - y0
+  const data = new Uint8Array(w * h)
+
+  if (w === 0 || h === 0) return { x0, y0, w, h, data }
+
+  const minIdx = x0 * height
+  const maxIdx = xEnd * height
+  let idx = 0
+  let val = 0
+
+  for (const run of cnts) {
+    const end = idx + run
+    if (val === 1 && run > 0 && end > minIdx && idx < maxIdx) {
+      const start = Math.max(idx, minIdx)
+      const stop = Math.min(end, maxIdx)
+      let col = Math.floor(start / height)
+      let row = start - col * height
+      for (let pos = start; pos < stop; pos++) {
+        if (row >= y0 && row < yEnd) {
+          data[(row - y0) * w + (col - x0)] = 1
+        }
+        if (++row === height) {
+          row = 0
+          col++
+        }
+      }
+    }
+    idx = end
+    if (idx >= maxIdx) break
+    val ^= 1
+  }
+
+  return { x0, y0, w, h, data }
 }

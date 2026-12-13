@@ -88,7 +88,7 @@ export function ScanPreview({ scan, onClose }: { scan: Scan | null; onClose: () 
                 ['Operator', scan.operator],
                 ['Captured', fmtDateTime(scan.capturedAt)],
                 ['Cultivar', cultivarLabel(scan.cultivar)],
-                ['Model', `${scan.model.config}, ${MODEL_CONFIG[scan.model.config]}`],
+                ['Model', scan.model.config != null ? `${scan.model.config}, ${MODEL_CONFIG[scan.model.config]}` : '—'],
                 ['Image pairs', scan.pairs || '—'],
               ].map(([k, v]) => (
                 <div key={k} className="flex justify-between py-2">

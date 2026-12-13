@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, ArrowLeft, ChevronDown, Download, Info } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { getScan } from '@/api'
-import { getRunExport, getRunSweep, mapModelArm, runFailureMessage, type ExportFormat } from '@/api/runs'
+import { getRunExport, getRunSweep, runFailureMessage, type ExportFormat } from '@/api/runs'
 import type { Kernel, Scan } from '@/api/types'
 import { PageBody, Topbar } from '@/components/layout/AppShell'
 import { GrainCrop, GrainImage, type ImageMode } from '@/components/GrainImage'
@@ -551,7 +551,6 @@ function KernelCard({ kernel: k, whole, onClose }: { kernel: Kernel; whole: numb
 function RunCard({ scan }: { scan: Scan }) {
   const quality = scan.registrationPx != null ? registrationQuality(scan.registrationPx) : null
   const unverifiedQc = isUnverifiedQc(scan)
-  const modelKnown = !scan.live || mapModelArm(scan.live.modelArm) !== null
   const qcBadge = scan.live ? (
     unverifiedQc ? (
       <Badge tone="gold">Unverified QC</Badge>
@@ -569,7 +568,7 @@ function RunCard({ scan }: { scan: Scan }) {
         {[
           [
             'Model',
-            modelKnown ? (
+            scan.model.config != null ? (
               <span key="m">
                 <b>{scan.model.config}</b> · {MODEL_CONFIG[scan.model.config]}
               </span>

@@ -7,7 +7,7 @@ import { LABEL_COLOR } from '@/components/grade'
 import { Skeleton } from '@/components/ui/primitives'
 import { CHALKY_THRESHOLD, isBorderline, kernelLabel, rChalkColor } from '@/lib/chalkiness'
 import { describeError } from '@/lib/errors'
-import { decodeCocoRle, type DecodedMask } from '@/lib/rle'
+import { cropMask, type CroppedMask } from '@/lib/rle'
 import { cn } from '@/lib/utils'
 
 interface AuthImageState {
@@ -49,7 +49,7 @@ export function useAuthImageUrl(assetPath: string | undefined): AuthImageState {
   return state
 }
 
-type DecodedEntry = { grain: DecodedMask; chalk: DecodedMask | null }
+type DecodedEntry = { grain: CroppedMask; chalk: CroppedMask | null }
 
 function parseHex(hex: string): [number, number, number] {
   const h = hex.replace('#', '')
@@ -57,13 +57,25 @@ function parseHex(hex: string): [number, number, number] {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
 }
 
-function decodeMasks(masks: ScanLiveData['masks']): Map<number, DecodedEntry> {
+const outlineStroke = (width: number, height: number) => Math.max(1, Math.round(Math.min(width, height) / 450))
+
+/** Decodes each kernel's RLE straight into its clamped bounding-box crop so memory stays bounded on large images. */
+function decodeMasks(masks: ScanLiveData['masks'], kernels: Kernel[], width: number, height: number, stroke: number): Map<number, DecodedEntry> {
   const out = new Map<number, DecodedEntry>()
-  for (const [key, entry] of Object.entries(masks)) {
+  for (const k of kernels) {
+    const entry = masks[k.kernel]
+    if (!entry) continue
+    if (entry.grain.size[0] !== height || entry.grain.size[1] !== width) continue
+    const box = {
+      x1: Math.floor(k.x * width),
+      y1: Math.floor(k.y * height),
+      x2: Math.ceil((k.x + k.w) * width),
+      y2: Math.ceil((k.y + k.h) * height),
+    }
     try {
-      const grain = decodeCocoRle(entry.grain)
-      const chalk = entry.chalk ? decodeCocoRle(entry.chalk) : null
-      out.set(Number(key), { grain, chalk })
+      const grain = cropMask(entry.grain, box, stroke)
+      const chalk = entry.chalk && entry.chalk.size[0] === height && entry.chalk.size[1] === width ? cropMask(entry.chalk, box, 0) : null
+      out.set(k.kernel, { grain, chalk })
     } catch {
       // Skip malformed masks rather than crashing the whole view.
     }
@@ -71,15 +83,22 @@ function decodeMasks(masks: ScanLiveData['masks']): Map<number, DecodedEntry> {
   return out
 }
 
-function isOutlinePixel(data: Uint8Array, width: number, height: number, x: number, y: number, step: number): boolean {
-  if (x - step < 0 || x + step >= width || y - step < 0 || y + step >= height) return true
-  return data[y * width + (x - step)] === 0 || data[y * width + (x + step)] === 0 || data[(y - step) * width + x] === 0 || data[(y + step) * width + x] === 0
+function cropAt(crop: CroppedMask, x: number, y: number): number {
+  const lx = x - crop.x0
+  const ly = y - crop.y0
+  if (lx < 0 || lx >= crop.w || ly < 0 || ly >= crop.h) return 0
+  return crop.data[ly * crop.w + lx]!
+}
+
+function isOutlinePixel(crop: CroppedMask, x: number, y: number, step: number): boolean {
+  return cropAt(crop, x - step, y) === 0 || cropAt(crop, x + step, y) === 0 || cropAt(crop, x, y - step) === 0 || cropAt(crop, x, y + step) === 0
 }
 
 function paintOverlay(
   canvas: HTMLCanvasElement,
   width: number,
   height: number,
+  stroke: number,
   kernels: Kernel[],
   decoded: Map<number, DecodedEntry>,
   mode: ImageMode,
@@ -95,7 +114,6 @@ function paintOverlay(
 
   const img = ctx.createImageData(width, height)
   const buf = img.data
-  const stroke = Math.max(1, Math.round(Math.min(width, height) / 450))
 
   for (const k of kernels) {
     const isSel = selected === k.kernel
@@ -104,7 +122,6 @@ function paintOverlay(
     const entry = decoded.get(k.kernel)
     if (!entry) continue
     const { grain, chalk } = entry
-    if (grain.width !== width || grain.height !== height) continue
 
     const label = kernelLabel(k, wholeLength, threshold)
     const hex = mode === 'chalky' ? rChalkColor(k.r_chalk) : LABEL_COLOR[label]
@@ -112,20 +129,16 @@ function paintOverlay(
     const [sr, sg, sb] = isSel ? [255, 255, 255] : [r, g, b]
     const dashed = mode === 'chalky' && isBorderline(k.r_chalk) && !isSel
 
-    const x1 = Math.max(0, Math.floor(k.x * width) - stroke)
-    const y1 = Math.max(0, Math.floor(k.y * height) - stroke)
-    const x2 = Math.min(width, Math.ceil((k.x + k.w) * width) + stroke)
-    const y2 = Math.min(height, Math.ceil((k.y + k.h) * height) + stroke)
-    const grainData = grain.data
-    const chalkData = chalk && chalk.width === width && chalk.height === height ? chalk.data : null
+    const xEnd = grain.x0 + grain.w
+    const yEnd = grain.y0 + grain.h
 
-    for (let y = y1; y < y2; y++) {
-      const row = y * width
-      for (let x = x1; x < x2; x++) {
-        const i = row + x
-        if (grainData[i] !== 1) continue
-        const p = i * 4
-        const onEdge = isOutlinePixel(grainData, width, height, x, y, 1) || (stroke > 1 && isOutlinePixel(grainData, width, height, x, y, stroke))
+    for (let y = grain.y0; y < yEnd; y++) {
+      const imgRow = y * width
+      const cropRow = (y - grain.y0) * grain.w
+      for (let x = grain.x0; x < xEnd; x++) {
+        if (grain.data[cropRow + (x - grain.x0)] !== 1) continue
+        const p = (imgRow + x) * 4
+        const onEdge = isOutlinePixel(grain, x, y, 1) || (stroke > 1 && isOutlinePixel(grain, x, y, stroke))
 
         if (onEdge) {
           if (dashed && ((x + y) >> 2) % 2 === 1) continue
@@ -133,7 +146,7 @@ function paintOverlay(
           buf[p + 1] = sg
           buf[p + 2] = sb
           buf[p + 3] = 240
-        } else if (mode === 'chalky' && chalkData?.[i] === 1) {
+        } else if (mode === 'chalky' && chalk && cropAt(chalk, x, y) === 1) {
           buf[p] = r
           buf[p + 1] = g
           buf[p + 2] = b
@@ -175,15 +188,16 @@ export function RealScanImage({
   onSelect?: (kernel: number) => void
 }) {
   const { width, height } = live.imageSize
+  const stroke = outlineStroke(width, height)
   const nir = useAuthImageUrl(mode === 'nir' ? live.assets.nir : undefined)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const decoded = useMemo(() => decodeMasks(live.masks), [live.masks])
+  const decoded = useMemo(() => decodeMasks(live.masks, kernels, width, height, stroke), [height, kernels, live.masks, stroke, width])
 
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas || mode === 'nir') return
-    paintOverlay(canvas, width, height, kernels, decoded, mode, threshold, wholeLength, selected)
-  }, [decoded, height, kernels, mode, selected, threshold, wholeLength, width])
+    paintOverlay(canvas, width, height, stroke, kernels, decoded, mode, threshold, wholeLength, selected)
+  }, [decoded, height, kernels, mode, selected, stroke, threshold, wholeLength, width])
 
   const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!onSelect || mode === 'nir') return
@@ -195,7 +209,7 @@ export function RealScanImage({
 
     for (const k of kernels) {
       const grain = decoded.get(k.kernel)?.grain
-      if (grain && grain.width === width && grain.height === height && grain.data[iy * width + ix] === 1) {
+      if (grain && cropAt(grain, ix, iy) === 1) {
         onSelect(k.kernel)
         return
       }
