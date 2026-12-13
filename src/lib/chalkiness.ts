@@ -54,16 +54,15 @@ export interface ChalkinessSummary {
 }
 
 export function chalkiness(kernels: Kernel[], threshold = CHALKY_THRESHOLD): ChalkinessSummary {
-  const rice = kernels.filter(isRice)
-  const ratios = rice.map((k) => k.r_chalk ?? 0)
-  const chalky = ratios.filter((r) => r >= threshold).length
+  const measured = kernels.filter((k): k is Kernel & { r_chalk: number } => isRice(k) && k.r_chalk != null)
+  const chalky = measured.filter((k) => k.r_chalk >= threshold).length
   return {
     threshold,
-    kernel_count: rice.length,
+    kernel_count: measured.length,
     chalky_count: chalky,
-    count_chalky_pct: rice.length ? (chalky / rice.length) * 100 : 0,
-    mean_r_chalk: ratios.length ? ratios.reduce((a, r) => a + r, 0) / ratios.length : 0,
-    borderline_count: rice.filter((k) => isBorderline(k.r_chalk)).length,
+    count_chalky_pct: measured.length ? (chalky / measured.length) * 100 : 0,
+    mean_r_chalk: measured.length ? measured.reduce((a, k) => a + k.r_chalk, 0) / measured.length : 0,
+    borderline_count: measured.filter((k) => isBorderline(k.r_chalk)).length,
   }
 }
 

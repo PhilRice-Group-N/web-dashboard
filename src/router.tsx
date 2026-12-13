@@ -1,5 +1,6 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, redirect } from '@tanstack/react-router'
 import { getAnalytics, getResultsSummary, getScan, listDevices, listScans, listSuggestions } from '@/api'
+import { getRunSweep } from '@/api/runs'
 import { NotFound } from '@/components/layout/NotFound'
 import { RouteError } from '@/components/layout/RouteError'
 import { useAnalytics } from '@/features/analytics/store'
@@ -90,7 +91,12 @@ export const scanRoute = createRoute({
   path: '/scans/$scanId',
   beforeLoad: allow('/scans'),
   // Don't fail the navigation on a bad id — the page renders its own error state.
-  loader: ({ params }) => q.ensureQueryData({ queryKey: ['scan', params.scanId], queryFn: () => getScan(params.scanId) }).catch(() => undefined),
+  loader: async ({ params }) => {
+    const scan = await q.ensureQueryData({ queryKey: ['scan', params.scanId], queryFn: () => getScan(params.scanId) }).catch(() => undefined)
+    if (scan?.live && scan.status === 'graded') {
+      await q.ensureQueryData({ queryKey: ['scan-sweep', params.scanId], queryFn: () => getRunSweep(params.scanId) }).catch(() => undefined)
+    }
+  },
   component: lazyRouteComponent(() => import('@/features/scans/ScanDetailPage')),
 })
 export const devicesRoute = createRoute({

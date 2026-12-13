@@ -38,6 +38,23 @@ describe('chalkiness', () => {
     expect(s.mean_r_chalk).toBeCloseTo(0.4)
   })
 
+  it('excludes rice kernels with null r_chalk from count, percentage, mean and borderline while keeping exact zero', () => {
+    const s = chalkiness([k({ r_chalk: 0.6 }), k({ r_chalk: 0 }), k({ r_chalk: null }), k({ cls: 'discolored', r_chalk: null }), k({ cls: 'red', r_chalk: null })])
+    expect(s.kernel_count).toBe(2)
+    expect(s.chalky_count).toBe(1)
+    expect(s.count_chalky_pct).toBe(50)
+    expect(s.mean_r_chalk).toBeCloseTo(0.3)
+    expect(s.borderline_count).toBe(1)
+
+    expect(chalkiness([k({ r_chalk: null }), k({ cls: 'discolored', r_chalk: null })])).toMatchObject({
+      kernel_count: 0,
+      chalky_count: 0,
+      count_chalky_pct: 0,
+      mean_r_chalk: 0,
+      borderline_count: 0,
+    })
+  })
+
   it('handles an empty run without dividing by zero', () => {
     expect(chalkiness([])).toMatchObject({ kernel_count: 0, count_chalky_pct: 0, mean_r_chalk: 0 })
   })

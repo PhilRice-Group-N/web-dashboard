@@ -19,7 +19,8 @@ export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== 'false'
 export const DATA_SOURCES: { area: string; live: boolean }[] = [
   { area: 'Sign-in and users', live: !USE_MOCKS },
   { area: 'Cultivars, samples and sessions', live: !USE_MOCKS },
-  { area: 'Results and scan detail', live: false },
+  { area: 'Scan detail', live: !USE_MOCKS },
+  { area: 'Results list', live: false },
   { area: 'Image upload and grading', live: false },
   { area: 'Devices', live: false },
   { area: 'Analytics', live: false },

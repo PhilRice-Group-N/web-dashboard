@@ -1,5 +1,8 @@
-/** Shared helpers for the api-server modules (users, capture). */
+/** Shared helpers for the api-server modules (users, capture, runs). */
 import { sleep } from '@/lib/utils'
+
+/** Device id on scans from `dataset_replay` sessions (uploads have no physical capture device). */
+export const REPLAY_DEVICE_ID = 'dataset-replay'
 
 /** Cursor-paged list response used by every api-server list route. */
 export interface Page<T> {

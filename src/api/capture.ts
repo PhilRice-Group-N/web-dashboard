@@ -74,6 +74,7 @@ export interface CaptureSession {
   started_at: string
   notes: string | null
   created_by_user_id: string | null
+  created_by_display_name?: string | null
   created_by_device_id: string | null
   created_at: string
 }

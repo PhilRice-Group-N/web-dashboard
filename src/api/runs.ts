@@ -1,17 +1,19 @@
 /**
- * Provisional server wire types for api-server M3 run and result routes (snake_case).
+ * Provisional server wire types and read client for api-server M3 run and result routes (snake_case).
  *
  * Sources on `PhilRice-Group-N/api-server` `origin/main`:
  * - `app/schemas/results.py` (`RunEnqueueRequest`, `RunEnqueueResponse`, `RunStatus`, `RunsPage`, `KernelsPage`, `RunManifest`, `ExportFormat`)
+ * - `app/schemas/capture.py` (`ImagePairResponse`)
  * - `app/services/results.py` (`_FAILURE_CODES`, `_SUMMARY`, `manifest()` asset links, `sweep()` response)
  * - `fixtures/wg3/kernel-v1-schema-draft.json` (48-field `CanonicalKernelRecordV1Draft`)
  * - `openapi/v1.json` (`/v1/runs*` query parameters and draft schemas)
- *
- * Types only for Phase 0; live HTTP client functions land in Phases 1–2 once `api-server#70` settles
- * the replay manifest and `runtime_config` shapes.
  */
-import type { CaptureSource } from './capture'
-import type { Page } from './util'
+import { chalkiness, estimateGrade, estimatedFactors, isRice, type Method, type ModelConfig } from '@/lib/chalkiness'
+import { toAppKernel } from '@/lib/kernels'
+import { getSession, type CaptureSource } from './capture'
+import { request, requestBlob } from './http'
+import type { Scan, ScanStatus } from './types'
+import { qs, REPLAY_DEVICE_ID, type Page } from './util'
 
 export type RunOrigin = 'server_worker' | 'edge_import'
 
@@ -226,3 +228,214 @@ export interface RunSweep {
 
 /** `GET /v1/runs/{run_id}/export.{format}` path parameter (`app/schemas/results.py` `ExportFormat`). */
 export type ExportFormat = 'json' | 'csv'
+
+export type QcStatus = 'pending' | 'passed' | 'flagged' | 'failed'
+
+/** `GET /v1/image-pairs/{pair_id}` response (`app/schemas/capture.py` `ImagePairResponse`). */
+export interface ImagePair {
+  image_pair_id: string
+  session_id: string
+  frame_index: number
+  rgb_sha256: string
+  nir_sha256: string | null
+  width_px: number
+  height_px: number
+  pairing_method: string
+  captured_at: string | null
+  source_manifest_sha256: string | null
+  qc_status: QcStatus
+  qc_report: Record<string, unknown> | null
+  ingested_via: string
+  created_at: string
+}
+
+// ---------- Mappers ----------
+
+const MODEL_ARM_MAP: Record<string, ModelConfig> = {
+  A_rgb: 'A',
+  B_nir: 'B',
+  C_dual_branch: 'C',
+  D_4ch_early_fusion: 'D',
+}
+
+/** Maps a backend `model_arm` code (`A_rgb`–`D_4ch_early_fusion`) to the dashboard's `ModelConfig` (`A`–`D`). */
+export function mapModelArm(arm: string | null | undefined): ModelConfig | null {
+  return arm ? (MODEL_ARM_MAP[arm] ?? null) : null
+}
+
+/** Maps a backend `quantification_paradigm` to the dashboard's `Method`. */
+export function mapQuantificationMethod(paradigm: string | null | undefined): Method {
+  return paradigm === 'paradigm_2_modular_nir' ? 'two_stage' : 'end_to_end'
+}
+
+/** Maps backend `RunStatus` (`status` + `sealed`) to the dashboard's `ScanStatus`. */
+export function mapRunStatus(run: Pick<RunStatus, 'status' | 'sealed'>): ScanStatus {
+  if (run.status === 'queued') return 'pending'
+  if (run.status === 'running') return 'processing'
+  if (run.status === 'failed') return 'failed'
+  return run.sealed ? 'graded' : 'processing'
+}
+
+const FAILURE_MESSAGES: Record<RunFailureCode, string> = {
+  artifact_missing: 'The registered model file is missing on the server.',
+  artifact_checksum_mismatch: 'The model file failed its SHA-256 integrity check on the server.',
+  artifact_identity_mismatch: 'The model file identity does not match the registered artifact.',
+  artifact_unsupported: 'The registered model format or input channels are not supported by the worker.',
+  artifact_retired: 'This model artifact has been retired and can no longer be used for runs.',
+  runtime_config_unsupported: 'The run configuration is not supported by the inference worker.',
+  runtime_config_hash_mismatch: 'The run configuration digest did not match during execution.',
+  input_channel_mismatch: 'The uploaded images do not match the channels required by this model.',
+  registration_failed: 'The RGB and NIR frames could not be aligned (ECC registration failed).',
+  calibration_invalid: 'The selected calibration profile is invalid or expired.',
+  calibration_reference_unavailable: 'The calibration profile is missing the NIR reference intensities required by this method.',
+  quantification_unsupported: 'The requested quantification method is not supported for this run.',
+  core_output_invalid: 'The inference engine returned an invalid output that could not be published.',
+  invalid_result: 'The run output failed scientific contract validation and was not sealed.',
+  storage_unavailable: 'Image or artifact storage was temporarily unavailable during grading.',
+  input_asset_invalid: 'One of the uploaded RGB or NIR images could not be read or verified.',
+  lease_expired: 'The grading worker timed out before finishing this run.',
+  mask_too_large: 'A predicted kernel mask exceeded the maximum allowed size.',
+  inference_failed: 'The grading worker encountered an unexpected error during inference.',
+}
+
+/** Plain-language explanation for a server `failure_code` on a failed run. */
+export function runFailureMessage(code: RunFailureCode | string | null | undefined): string {
+  if (!code) return 'This run failed — no images or results are available.'
+  return FAILURE_MESSAGES[code as RunFailureCode] ?? `This run failed (${code}).`
+}
+
+// ---------- Live HTTP reads ----------
+
+export function getRun(id: string): Promise<RunStatus> {
+  return request(`/v1/runs/${encodeURIComponent(id)}`)
+}
+
+export function getRunManifest(id: string): Promise<RunManifest> {
+  return request(`/v1/runs/${encodeURIComponent(id)}/manifest`)
+}
+
+export function listRunKernels(id: string, query: KernelsQuery = {}): Promise<KernelsPage> {
+  return request(`/v1/runs/${encodeURIComponent(id)}/kernels${qs({ projection: query.projection, limit: query.limit, after: query.after })}`)
+}
+
+/** Loads every kernel page for a sealed run (`projection=full`, following `next_after`). */
+export async function listAllRunKernels(id: string): Promise<KernelRecord[]> {
+  const all: KernelRecord[] = []
+  let after: number | null | undefined = undefined
+  for (let i = 0; i < 200; i++) {
+    const page = await listRunKernels(id, { projection: 'full', limit: 100, after })
+    all.push(...page.items)
+    if (page.next_after == null) break
+    after = page.next_after
+  }
+  return all
+}
+
+export function getImagePair(id: string): Promise<ImagePair> {
+  return request(`/v1/image-pairs/${encodeURIComponent(id)}`)
+}
+
+export function getRunSweep(id: string): Promise<RunSweep> {
+  return request(`/v1/runs/${encodeURIComponent(id)}/sweep`)
+}
+
+export function getRunExport(id: string, format: ExportFormat): Promise<Blob> {
+  return requestBlob(`/v1/runs/${encodeURIComponent(id)}/export.${format}`)
+}
+
+export function getRunAsset(assetPath: string, signal?: AbortSignal): Promise<Blob> {
+  return requestBlob(assetPath, { signal })
+}
+
+const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null)
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+/**
+ * Loads one live api-server run and adapts it into the dashboard's `Scan` shape.
+ * Unsealed runs (`queued`, `running`, `failed`) stop after `GET /v1/runs/{id}`.
+ */
+export async function loadLiveScan(id: string): Promise<Scan> {
+  const run = await getRun(id)
+  const status = mapRunStatus(run)
+
+  if (!run.sealed || status !== 'graded') {
+    return {
+      id: run.run_id,
+      deviceId: '',
+      operator: '',
+      cultivar: null,
+      region: '',
+      status,
+      failureCode: run.failure_code,
+      capturedAt: run.created_at,
+      pairs: 0,
+      kernels: [],
+      chalk: null,
+      factors: null,
+      grade: null,
+      limitingFactor: null,
+      paddyCount: 0,
+      foreignCount: 0,
+      model: { config: 'D', method: 'end_to_end', version: '—' },
+      processingMs: null,
+      registrationPx: null,
+      seed: 0,
+    }
+  }
+
+  const [manifest, records, pair] = await Promise.all([getRunManifest(id), listAllRunKernels(id), getImagePair(run.image_pair_id)])
+  const session = await getSession(pair.session_id)
+
+  const kernels = records.map((r) => toAppKernel(r, { width_px: pair.width_px, height_px: pair.height_px, pair: 0 }))
+  const masks: Record<number, { grain: CocoRle; chalk: CocoRle | null }> = {}
+  for (const r of records) {
+    masks[r.kernel_index] = { grain: r.grain_mask_rle, chalk: r.clipped_chalk_rle }
+  }
+
+  const first = records[0]
+  const raw = manifest.manifest
+  const cultivarCode = str(raw.cultivar_code) ?? first?.cultivar_code ?? null
+  const modelArm = first?.model_arm ?? str(raw.model_arm)
+  const paradigm = first?.quantification_paradigm ?? str(raw.quantification_paradigm)
+  const modelVersion = first?.model_version ?? str(raw.model_version) ?? '—'
+  const registrationPx = first?.registration_residual_px ?? num(raw.registration_residual_px)
+
+  const hasRice = kernels.some(isRice)
+  const factors = hasRice ? estimatedFactors(kernels) : null
+  const estimate = hasRice ? estimateGrade(kernels) : null
+
+  return {
+    id: run.run_id,
+    deviceId: session.capture_source === 'dataset_replay' ? REPLAY_DEVICE_ID : (session.device_id ?? REPLAY_DEVICE_ID),
+    operator: session.created_by_display_name ?? '',
+    cultivar: cultivarCode ? { cultivar_id: '', nsic_code: cultivarCode, common_name: null } : null,
+    region: '',
+    status: 'graded',
+    failureCode: null,
+    capturedAt: pair.captured_at ?? pair.created_at ?? run.created_at,
+    pairs: 1,
+    kernels,
+    chalk: chalkiness(kernels),
+    factors,
+    grade: estimate?.grade ?? null,
+    limitingFactor: estimate?.limitingFactor ?? null,
+    paddyCount: kernels.filter((k) => k.cls === 'paddy').length,
+    foreignCount: kernels.filter((k) => k.cls === 'foreign').length,
+    model: {
+      config: mapModelArm(modelArm) ?? 'D',
+      method: mapQuantificationMethod(paradigm),
+      version: modelVersion,
+    },
+    processingMs: null,
+    registrationPx,
+    seed: 0,
+    live: {
+      assets: { rgb: manifest.assets.rgb, nir: manifest.assets.nir },
+      imageSize: { width: pair.width_px, height: pair.height_px },
+      qcStatus: pair.qc_status,
+      qcReport: pair.qc_report,
+      modelArm,
+      masks,
+    },
+  }
+}

@@ -8,7 +8,9 @@ import { FACTORS, GRADES, type Factor, type Grade } from '@/lib/grading'
 import { chalkiness, estimateGrade, estimatedFactors } from '@/lib/chalkiness'
 import { sleep } from '@/lib/utils'
 import { cultivarLabel } from '@/lib/cultivar'
-import { API_BASE, ApiError } from './http'
+import { API_BASE, ApiError, USE_MOCKS } from './http'
+import { loadLiveScan } from './runs'
+import { REPLAY_DEVICE_ID } from './util'
 import { useSession } from '@/auth/session'
 import type { AnalyticsFilters, HealthResponse, ResultsQuery, Scan, Suggestion, TestGradingInput } from './types'
 
@@ -96,6 +98,7 @@ export async function getResultsSummary(region: string | 'all') {
 }
 
 export async function getScan(id: string): Promise<Scan> {
+  if (!USE_MOCKS) return loadLiveScan(id)
   await latency()
   const s = scans.find((x) => x.id === id)
   if (!s) throw new ApiError('Scan not found.', 404, 'not_found')
@@ -287,7 +290,7 @@ export async function createSuggestion(input: { title: string; details: string }
 // ---------- Test grading ----------
 
 /** Device id on demo results from Test Grading: uploads use the `dataset_replay` source, which has no device. */
-export const REPLAY_DEVICE_ID = 'dataset-replay'
+export { REPLAY_DEVICE_ID }
 
 /**
  * Demo only: image upload (backend #11) and grading runs (#13–#15) are not on the api-server yet. The sample

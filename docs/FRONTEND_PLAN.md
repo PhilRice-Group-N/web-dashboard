@@ -48,6 +48,7 @@ Notes from implementation:
 - Broken = rice kernel shorter than **50%** of the sample's whole-kernel length (reference: 75th-percentile rice-kernel length). Confirmed by the team 2026-12-06.
 - "Needs attention" = failed runs, chalky ≥ 10%, or RGB–NIR registration residual > 2 px.
 - Landing demos, Docs defect list and the calculator presets were updated at the same time, since they render the same data (no brewers, R_chalk labels).
+- **Live scan detail (branch `feat/integration-phase-2`, Refs #22):** when `VITE_USE_MOCKS=false`, `/scans/$id` loads a real `api-server` run (`GET /v1/runs/{id}`, manifest, paged `projection=full` kernels, image pair and session), renders authenticated RGB/NIR images with COCO RLE mask overlays on RGB only, reads `/sweep` for the threshold slider, downloads sealed `export.json`/`export.csv`, flags `genuine: false` QC reports as "Unverified QC", and excludes unmeasured (`r_chalk: null`) rice kernels from `chalkiness()`. Results list stays on demo data until #23.
 
 ## Phase 3 — Remaining pages and public content (mock data) — **done, branch `feat/pages-content`**
 
