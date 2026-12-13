@@ -20,7 +20,7 @@ export const DATA_SOURCES: { area: string; live: boolean }[] = [
   { area: 'Sign-in and users', live: !USE_MOCKS },
   { area: 'Cultivars, samples and sessions', live: !USE_MOCKS },
   { area: 'Scan detail', live: !USE_MOCKS },
-  { area: 'Results list', live: false },
+  { area: 'Results list', live: !USE_MOCKS },
   { area: 'Image upload and grading', live: !USE_MOCKS },
   { area: 'Devices', live: !USE_MOCKS },
   { area: 'Evaluator tasks', live: !USE_MOCKS },

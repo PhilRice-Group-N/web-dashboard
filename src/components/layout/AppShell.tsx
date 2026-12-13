@@ -115,7 +115,19 @@ function MobileTabBar() {
   )
 }
 
-export function Topbar({ title, subtitle, breadcrumb, actions }: { title: string; subtitle?: string; breadcrumb?: { label: string; to?: string }[]; actions?: ReactNode }) {
+export function Topbar({
+  title,
+  subtitle,
+  breadcrumb,
+  actions,
+  hideRegion,
+}: {
+  title: string
+  subtitle?: string
+  breadcrumb?: { label: string; to?: string }[]
+  actions?: ReactNode
+  hideRegion?: boolean
+}) {
   const { openNav, openSearch } = useContext(ShellCtx)
   const compact = useIsCompact()
   const { region, setRegion, theme, toggleTheme } = useUi()
@@ -172,7 +184,7 @@ export function Topbar({ title, subtitle, breadcrumb, actions }: { title: string
               <span className="hidden flex-1 text-left md:inline">Search scans, devices…</span>
             </button>
           )}
-          {canSearch && (
+          {canSearch && !hideRegion && (
             <select
               value={region}
               onChange={(e) => setRegion(e.target.value)}

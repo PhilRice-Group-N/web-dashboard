@@ -2,7 +2,7 @@ import type { Factor, FactorValues, Grade } from '@/lib/grading'
 import type { ChalkinessSummary, Method, ModelConfig } from '@/lib/chalkiness'
 import type { CocoRle, QcStatus, RunFailureCode } from './runs'
 
-export type ScanStatus = 'graded' | 'pending' | 'processing' | 'failed'
+export type ScanStatus = 'graded' | 'pending' | 'processing' | 'failed' | 'cancelled'
 /** `active` means online (seen recently); `retired` devices can no longer sign in. */
 export type DeviceStatus = 'active' | 'offline' | 'retired'
 
@@ -113,6 +113,9 @@ export interface Scan {
   registrationPx: number | null
   /** Seed for the generated sample image */
   seed: number
+  /** Sample and capture session IDs from `RunStatus` (live mode). */
+  sampleId?: string | null
+  sessionId?: string | null
   /** Present only for scans loaded from the live api-server; omitted in demo mode. */
   live?: ScanLiveData
 }

@@ -7,8 +7,9 @@ import { devices, scans, suggestions } from '@/mocks/seed'
 import { FACTORS, GRADES, type Factor, type Grade } from '@/lib/grading'
 import { sleep } from '@/lib/utils'
 import { cultivarLabel } from '@/lib/cultivar'
+import { listDevices } from './devices'
 import { API_BASE, ApiError, USE_MOCKS } from './http'
-import { loadLiveScan } from './runs'
+import { getRunSummary, isRunSummaryEligible, listRuns, loadLiveScan, localTodayStartIso, type RunCultivar } from './runs'
 import { REPLAY_DEVICE_ID } from './util'
 import { useSession } from '@/auth/session'
 import type { AnalyticsFilters, HealthResponse, ResultsQuery, Scan, Suggestion } from './types'
@@ -74,7 +75,85 @@ export async function listScans(q: ResultsQuery): Promise<Scan[]> {
   })
 }
 
-export async function getResultsSummary(region: string | 'all') {
+export interface DemoResultsSummary {
+  mode: 'demo'
+  scansToday: number
+  scansDelta: number
+  online: number
+  totalDevices: number
+  avgChalkyPct: number | null
+  meanRChalk: number | null
+  recentRuns: number
+  attentionCount: number
+}
+
+export interface LiveLatestRunSummary {
+  runId: string
+  createdAt: string
+  cultivar: RunCultivar | null
+  modelArm: string | null
+  countChalkyPct: number | null
+  meanRChalk: number | null
+  chalkyKernelCount: number | null
+  eligibleValidKernelCount: number
+}
+
+export interface LiveResultsSummary {
+  mode: 'live'
+  runsToday: number
+  runsTodayHasMore: boolean
+  online: number
+  totalDevices: number
+  retiredDevices: number
+  latestRun: LiveLatestRunSummary | null
+}
+
+export type ResultsSummary = DemoResultsSummary | LiveResultsSummary
+
+export async function getResultsSummary(region: string | 'all'): Promise<ResultsSummary> {
+  if (!USE_MOCKS) {
+    const [todayPage, liveDevices] = await Promise.all([listRuns({ from: localTodayStartIso(), limit: 100 }), listDevices()])
+    const retiredDevices = liveDevices.filter((d) => d.status === 'retired').length
+    const totalDevices = liveDevices.length - retiredDevices
+    const online = liveDevices.filter((d) => d.status === 'active').length
+
+    let newestSealed = todayPage.items.find(isRunSummaryEligible) ?? null
+    if (!newestSealed) {
+      const recentSucceeded = await listRuns({ status: 'succeeded', limit: 25 })
+      newestSealed = recentSucceeded.items.find(isRunSummaryEligible) ?? null
+    }
+
+    let latestRun: LiveLatestRunSummary | null = null
+    if (newestSealed) {
+      try {
+        const summary = await getRunSummary(newestSealed.run_id)
+        latestRun = {
+          runId: newestSealed.run_id,
+          createdAt: newestSealed.created_at,
+          cultivar: newestSealed.cultivar,
+          modelArm: newestSealed.model_arm ?? summary.model_arm,
+          countChalkyPct: summary.count_chalky_pct,
+          meanRChalk: summary.mean_r_chalk,
+          chalkyKernelCount: summary.chalky_kernel_count,
+          eligibleValidKernelCount: summary.eligible_valid_kernel_count,
+        }
+      } catch (e) {
+        const status = typeof e === 'object' && e !== null ? (e as { status?: number }).status : undefined
+        if (status !== 404) throw e
+      }
+    }
+
+    return {
+      mode: 'live',
+      runsToday: todayPage.items.length,
+      runsTodayHasMore: todayPage.next_after != null,
+      online,
+      totalDevices,
+      retiredDevices,
+      latestRun,
+    }
+  }
+
   await latency()
   const inRegion = scans.filter((s) => region === 'all' || s.region === region)
   const today = new Date().toDateString()
@@ -87,6 +166,7 @@ export async function getResultsSummary(region: string | 'all') {
   const mean = (fn: (s: Scan) => number) => (recent.length ? recent.reduce((a, s) => a + fn(s), 0) / recent.length : null)
   const online = devices.filter((d) => d.status === 'active').length
   return {
+    mode: 'demo',
     scansToday,
     scansDelta: scansToday - scansYesterday,
     online,

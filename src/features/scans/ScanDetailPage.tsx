@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, ArrowLeft, ChevronDown, Download, Info } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowUpRight, ChevronDown, Download, Info } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { getScan } from '@/api'
-import { getRunExport, getRunSweep, runFailureMessage, type ExportFormat } from '@/api/runs'
+import { getScan, USE_MOCKS } from '@/api'
+import { getRunExport, getRunSweep, getSampleSummary, mapModelArm, runFailureMessage, type ExportFormat } from '@/api/runs'
 import type { Kernel, Scan } from '@/api/types'
 import { PageBody, Topbar } from '@/components/layout/AppShell'
 import { GrainCrop, GrainImage, type ImageMode } from '@/components/GrainImage'
@@ -31,7 +31,7 @@ import {
   wholeKernelLength,
 } from '@/lib/chalkiness'
 import { describeError } from '@/lib/errors'
-import { cn, downloadFile, shortId, toCsv } from '@/lib/utils'
+import { cn, downloadFile, fmtDateTime, shortId, toCsv } from '@/lib/utils'
 import { cultivarLabel } from '@/lib/cultivar'
 import { chartTooltip } from '@/features/analytics/chartTheme'
 import { RealKernelCrop, RealScanImage, useAuthImageUrl } from './RealScanImage'
@@ -193,16 +193,21 @@ function ScanDetail({ scan }: { scan: Scan }) {
 
   if (!scan.chalk) {
     return (
-      <Card className="flex aspect-[16/7] flex-col items-center justify-center gap-1.5 bg-forest p-6 text-center text-sm text-forest-fg/85">
-        {scan.status === 'failed' ? (
-          <>
-            <p className="max-w-md font-medium">{runFailureMessage(scan.failureCode)}</p>
-            {scan.failureCode && <p className="font-mono text-xs text-forest-fg/65">Error code: {scan.failureCode}</p>}
-          </>
-        ) : (
-          <PendingGrade status={scan.status} />
-        )}
-      </Card>
+      <div className="space-y-4">
+        <Card className="flex aspect-[16/7] flex-col items-center justify-center gap-1.5 bg-forest p-6 text-center text-sm text-forest-fg/85">
+          {scan.status === 'failed' ? (
+            <>
+              <p className="max-w-md font-medium">{runFailureMessage(scan.failureCode)}</p>
+              {scan.failureCode && <p className="font-mono text-xs text-forest-fg/65">Error code: {scan.failureCode}</p>}
+            </>
+          ) : scan.status === 'cancelled' ? (
+            <p className="max-w-md font-medium">This run was cancelled — no images or results are available.</p>
+          ) : (
+            <PendingGrade status={scan.status} />
+          )}
+        </Card>
+        {!USE_MOCKS && scan.sampleId && <SampleRunsCard sampleId={scan.sampleId} currentRunId={scan.id} />}
+      </div>
     )
   }
 
@@ -311,6 +316,7 @@ function ScanDetail({ scan }: { scan: Scan }) {
           <ChalkinessCard scan={scan} />
           {selectedKernel && <KernelCard kernel={selectedKernel} whole={whole} onClose={() => setSelected(null)} />}
           <RunCard scan={scan} />
+          {!USE_MOCKS && scan.sampleId && <SampleRunsCard sampleId={scan.sampleId} currentRunId={scan.id} />}
           <EstimatedGradeCard scan={scan} />
           <ThresholdsTable scan={scan} />
         </div>
@@ -598,7 +604,7 @@ function RunCard({ scan }: { scan: Scan }) {
           ['Processing time', scan.processingMs != null ? `${(scan.processingMs / 1000).toFixed(1)} s (${Math.round(scan.processingMs / Math.max(1, scan.pairs))} ms/pair)` : '—'],
           ['Image pairs', scan.pairs],
           ['Paddy · foreign matter', `${scan.paddyCount} · ${scan.foreignCount}`],
-          ['Cultivar', cultivarLabel(scan.cultivar)],
+          ['Cultivar', scan.cultivar ? cultivarLabel(scan.cultivar) : scan.sampleId ? 'Pilot sample' : '—'],
           ['Operator', scan.operator || '—'],
         ].map(([k, v]) => (
           <div key={String(k)} className="flex items-center justify-between gap-3 py-2">
@@ -607,6 +613,80 @@ function RunCard({ scan }: { scan: Scan }) {
           </div>
         ))}
       </dl>
+    </Card>
+  )
+}
+
+function SampleRunsCard({ sampleId, currentRunId }: { sampleId: string; currentRunId: string }) {
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ['sample-summary', sampleId],
+    queryFn: () => getSampleSummary(sampleId, { limit: 25 }),
+  })
+
+  return (
+    <Card>
+      <CardHeader
+        title={<span className="font-sans text-sm font-semibold">Runs of this sample</span>}
+        subtitle="Per-run summaries — not pooled across runs."
+        actions={
+          <Button asChild variant="outline" size="sm">
+            <Link to="/results" search={{ sample: sampleId }}>
+              Results <ArrowUpRight />
+            </Link>
+          </Button>
+        }
+        className="pb-2"
+      />
+      <div className="px-4 pb-4">
+        {isLoading ? (
+          <div className="space-y-2">
+            <Skeleton className="h-12" />
+            <Skeleton className="h-12" />
+          </div>
+        ) : error ? (
+          <QueryError error={error} what="runs of this sample" onRetry={() => refetch()} />
+        ) : !data?.items.length ? (
+          <p className="text-xs text-fg-muted">No sealed runs recorded for this sample yet.</p>
+        ) : (
+          <>
+            <ul className="divide-y divide-border rounded-lg border border-border">
+              {data.items.map((item) => {
+                const isCurrent = item.run_id === currentRunId
+                const arm = mapModelArm(item.model_arm)
+                return (
+                  <li key={item.run_id}>
+                    <Link
+                      to="/scans/$scanId"
+                      params={{ scanId: item.run_id }}
+                      className={cn('flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs transition-colors hover:bg-surface-2', isCurrent && 'bg-surface-2/70')}
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {item.count_chalky_pct != null ? <ChalkPct pct={item.count_chalky_pct} className="text-sm" /> : <span className="text-sm text-fg-muted">—</span>}
+                          <span className="text-fg-muted tabular-nums">R {item.mean_r_chalk != null ? item.mean_r_chalk.toFixed(3) : '—'}</span>
+                          {isCurrent && <Badge tone="green">Current</Badge>}
+                        </div>
+                        <div className="text-[11px] text-fg-muted">
+                          {arm ? `Model ${arm}` : item.model_arm} · {item.eligible_valid_kernel_count} valid kernels
+                        </div>
+                      </div>
+                      <span className="text-[11px] text-fg-muted whitespace-nowrap tabular-nums">{fmtDateTime(item.created_at)}</span>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+            {data.next_after && (
+              <p className="mt-2 text-[11px] text-fg-muted">
+                Showing newest {data.items.length} sealed runs.{' '}
+                <Link to="/results" search={{ sample: sampleId }} className="text-primary underline-offset-2 hover:underline">
+                  View all in Results
+                </Link>
+              </p>
+            )}
+          </>
+        )}
+      </div>
     </Card>
   )
 }

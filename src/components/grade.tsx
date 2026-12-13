@@ -32,6 +32,7 @@ const STATUS: Record<ScanStatus, { label: string; tone: 'green' | 'gold' | 'red'
   pending: { label: 'Pending', tone: 'gold' },
   processing: { label: 'Processing', tone: 'blue' },
   failed: { label: 'Failed', tone: 'red' },
+  cancelled: { label: 'Cancelled', tone: 'neutral' },
 }
 
 export function StatusBadge({ status }: { status: ScanStatus }) {

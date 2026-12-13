@@ -111,6 +111,37 @@ describe('mock capture store (same rules as api-server D7)', () => {
     expect(await mock.createSession(body)).toEqual(first)
     expect(await catchErr(mock.createSession({ ...body, notes: 'changed' }))).toMatchObject({ status: 409, code: 'immutable_record' })
   })
+
+  it('getSession restricts operators to sessions they created or operate, while admins and researchers can read any', async () => {
+    const [sample] = (await mock.listSamples(null, 1, false)).items
+    const session = await mock.createSession({ session_id: id(9), sample_id: sample!.sample_id, capture_source: 'dataset_replay', started_at: T })
+
+    // Creator operator can read it.
+    expect(await mock.getSession(session.session_id)).toEqual(session)
+
+    // Another operator who neither created nor operates the session gets 403 forbidden.
+    const OTHER_OP = id(77)
+    signIn('operator', OTHER_OP)
+    expect(await catchErr(mock.getSession(session.session_id))).toMatchObject({ status: 403, code: 'forbidden' })
+
+    // Assigning that operator as the session's operator grants access.
+    mock.setSessionOperator(session.session_id, OTHER_OP)
+    expect(await mock.getSession(session.session_id)).toEqual(session)
+
+    // A third operator is still refused.
+    signIn('operator', id(78))
+    expect(await catchErr(mock.getSession(session.session_id))).toMatchObject({ status: 403, code: 'forbidden' })
+
+    // Admin and researcher can always read any session.
+    signIn('admin', id(90))
+    expect(await mock.getSession(session.session_id)).toEqual(session)
+    signIn('researcher', id(91))
+    expect(await mock.getSession(session.session_id)).toEqual(session)
+
+    // Unknown session still returns 404.
+    signIn('operator', id(78))
+    expect(await catchErr(mock.getSession(id(999)))).toMatchObject({ status: 404, code: 'not_found' })
+  })
 })
 
 describe('capture requests to the real api-server', () => {
