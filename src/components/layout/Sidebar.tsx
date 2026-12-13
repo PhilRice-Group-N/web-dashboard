@@ -44,6 +44,8 @@ export function SidebarContent({ variant, collapsed = false, onToggle }: { varia
   const pendingLabel = pending?.next_after ? `${pendingCount}+` : String(pendingCount)
   const { data: devices } = useQuery({ queryKey: ['devices'], queryFn: listDevices, enabled: seesDevices })
   const online = devices?.filter((d) => d.status === 'active').length ?? 0
+  // Retired devices can no longer sign in, so they don't count towards the fleet.
+  const fleet = devices?.filter((d) => d.status !== 'retired').length
   const c = variant === 'rail' && collapsed
 
   // Desktop rail: clicking anywhere on the sidebar's empty space toggles it (links, buttons and menus keep their own behaviour).
@@ -124,7 +126,7 @@ export function SidebarContent({ variant, collapsed = false, onToggle }: { varia
         {seesDevices && (
           <div
             className={cn('flex items-center justify-between px-1 text-[11px] text-forest-fg/70', c && 'justify-center')}
-            title={c ? `${online} / ${devices?.length ?? '–'} devices online` : undefined}
+            title={c ? `${online} / ${fleet ?? '–'} devices online` : undefined}
           >
             <span className="flex items-center gap-2">
               <span className={cn('size-1.5 shrink-0 rounded-full', online ? 'bg-[#8fc46a]' : 'bg-danger')} />
@@ -132,7 +134,7 @@ export function SidebarContent({ variant, collapsed = false, onToggle }: { varia
             </span>
             {!c && (
               <Fade hidden={c} className="font-semibold text-forest-fg">
-                {online} / {devices?.length ?? '–'} online
+                {online} / {fleet ?? '–'} online
               </Fade>
             )}
           </div>

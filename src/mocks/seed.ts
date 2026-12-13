@@ -45,7 +45,8 @@ const NOW = Date.now()
 const MIN = 60_000
 const DAY = 24 * 60 * MIN
 
-export const devices: Device[] = [
+/** Demo devices always have a region, last-seen and registration time (live devices may not). */
+export const devices: (Device & { region: string; lastSeen: string; registeredAt: string })[] = [
   {
     id: '82b6db49-1f2a-4c3e-9a51-7d0c2e8f4b11',
     name: 'Raspberry Pi Kiosk',
@@ -53,6 +54,9 @@ export const devices: Device[] = [
     status: 'active',
     lastSeen: new Date(NOW - 2 * MIN).toISOString(),
     registeredAt: new Date(NOW - 70 * DAY).toISOString(),
+    retiredAt: null,
+    hardwareProfile: 'raspberry-pi-5',
+    halMode: 'pi5_conveyor',
     telemetry: { cpu: 38, temp: 52 },
   },
   {
@@ -62,6 +66,9 @@ export const devices: Device[] = [
     status: 'offline',
     lastSeen: new Date(NOW - 3 * DAY).toISOString(),
     registeredAt: new Date(NOW - 3 * DAY - 40 * MIN).toISOString(),
+    retiredAt: null,
+    hardwareProfile: 'raspberry-pi-5',
+    halMode: 'legacy_pi',
     telemetry: null,
   },
 ]

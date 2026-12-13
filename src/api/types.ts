@@ -3,7 +3,8 @@ import type { ChalkinessSummary, Method, ModelConfig } from '@/lib/chalkiness'
 import type { CocoRle, QcStatus, RunFailureCode } from './runs'
 
 export type ScanStatus = 'graded' | 'pending' | 'processing' | 'failed'
-export type DeviceStatus = 'active' | 'maintenance' | 'offline'
+/** `active` means online (seen recently); `retired` devices can no longer sign in. */
+export type DeviceStatus = 'active' | 'offline' | 'retired'
 
 /** Health the Pi reports with its heartbeat (ADR-007 S-4: status + CPU and temperature only). */
 export interface Telemetry {
@@ -16,10 +17,18 @@ export interface Telemetry {
 export interface Device {
   id: string
   name: string
-  region: string
+  /** Demo only: the api-server has no device region. */
+  region: string | null
   status: DeviceStatus
-  lastSeen: string
-  registeredAt: string
+  /** Null when the server has never seen the device. */
+  lastSeen: string | null
+  /** Demo only: the api-server does not return the registration time. */
+  registeredAt: string | null
+  retiredAt: string | null
+  hardwareProfile: string | null
+  /** `replay`, `legacy_pi` or `pi5_conveyor` (see HAL_MODE_LABEL in api/devices). */
+  halMode: string | null
+  /** Demo only: the api-server has no device telemetry (api-server#70). */
   telemetry: Telemetry | null
 }
 
