@@ -22,8 +22,9 @@ export const isBorderline = (r: number | null) => r != null && r >= SWEEP_MIN &&
 /**
  * Broken kernels are not a model class; they are estimated from length. A rice kernel shorter than 50% of the
  * sample's whole-kernel reference length counts as broken (team decision, 2026-12-06). The reference is the
- * 75th-percentile length of the sample's rice kernels, which stays near whole-kernel length unless most of the
- * sample is broken.
+ * 75th-percentile length of the sample's measured rice kernels, which stays near whole-kernel length unless most of
+ * the sample is broken. Unmeasured kernels (`length_mm === null`, e.g. uncalibrated runs) are left out of the
+ * broken estimate.
  */
 export const BROKEN_LENGTH_RATIO = 0.5
 
@@ -31,7 +32,7 @@ export const isRice = (k: Kernel) => k.cls !== 'paddy' && k.cls !== 'foreign'
 
 export function wholeKernelLength(kernels: Kernel[]): number {
   const lengths = kernels
-    .filter(isRice)
+    .filter((k): k is Kernel & { length_mm: number } => isRice(k) && k.length_mm != null)
     .map((k) => k.length_mm)
     .sort((a, b) => a - b)
   if (!lengths.length) return 0
@@ -41,7 +42,7 @@ export function wholeKernelLength(kernels: Kernel[]): number {
 /** Cut-off rounded to 0.01 mm so floating-point noise (e.g. 4.800000000000001) never flips a kernel at the boundary. */
 export const brokenCutoff = (wholeLength: number) => Math.round(wholeLength * BROKEN_LENGTH_RATIO * 100) / 100
 
-export const isBroken = (k: Kernel, wholeLength: number) => isRice(k) && wholeLength > 0 && k.length_mm < brokenCutoff(wholeLength)
+export const isBroken = (k: Kernel, wholeLength: number) => isRice(k) && k.length_mm != null && wholeLength > 0 && k.length_mm < brokenCutoff(wholeLength)
 
 export interface ChalkinessSummary {
   threshold: number
