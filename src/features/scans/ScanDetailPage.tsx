@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, ChevronDown, Download, Info } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ChevronDown, Download, Info } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { getScan } from '@/api'
+import { getRunExport, getRunSweep, runFailureMessage, type ExportFormat } from '@/api/runs'
 import type { Kernel, Scan } from '@/api/types'
 import { PageBody, Topbar } from '@/components/layout/AppShell'
 import { GrainCrop, GrainImage, type ImageMode } from '@/components/GrainImage'
@@ -29,9 +30,11 @@ import {
   sweep,
   wholeKernelLength,
 } from '@/lib/chalkiness'
+import { describeError } from '@/lib/errors'
 import { cn, downloadFile, shortId, toCsv } from '@/lib/utils'
 import { cultivarLabel } from '@/lib/cultivar'
 import { chartTooltip } from '@/features/analytics/chartTheme'
+import { RealKernelCrop, RealScanImage, useAuthImageUrl } from './RealScanImage'
 
 export default function ScanDetailPage() {
   const { scanId } = useParams({ from: '/app/scans/$scanId' })
@@ -82,8 +85,47 @@ export default function ScanDetailPage() {
   )
 }
 
+function downloadBlob(filename: string, blob: Blob) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
 /** Per-kernel export for the weight-estimation work and offline analysis (concept proposal: JSON/CSV per kernel). */
 function ExportKernels({ scan }: { scan: Scan }) {
+  const [busy, setBusy] = useState<ExportFormat | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const base = `kernels-${scan.id.slice(0, 8)}`
+
+  if (scan.live) {
+    const save = async (format: ExportFormat) => {
+      setBusy(format)
+      setErr(null)
+      try {
+        const blob = await getRunExport(scan.id, format)
+        downloadBlob(`${base}.${format}`, blob)
+      } catch (e) {
+        setErr(describeError(e, `the ${format.toUpperCase()} export`).body)
+      } finally {
+        setBusy(null)
+      }
+    }
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => save('csv')}>
+          <Download /> {busy === 'csv' ? 'Downloading…' : 'Kernels CSV'}
+        </Button>
+        <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => save('json')}>
+          <Download /> {busy === 'json' ? 'Downloading…' : 'JSON'}
+        </Button>
+        {err && <span className="text-xs text-danger">{err}</span>}
+      </div>
+    )
+  }
+
   const whole = wholeKernelLength(scan.kernels)
   const rows = scan.kernels.map((k) => ({
     run_id: scan.id,
@@ -102,7 +144,6 @@ function ExportKernels({ scan }: { scan: Scan }) {
     bbox_w: k.w,
     bbox_h: k.h,
   }))
-  const base = `kernels-${scan.id.slice(0, 8)}`
   return (
     <>
       <Button variant="outline" size="sm" onClick={() => downloadFile(`${base}.csv`, toCsv(rows))}>
@@ -125,11 +166,14 @@ function ExportKernels({ scan }: { scan: Scan }) {
   )
 }
 
+const isUnverifiedQc = (scan: Scan) => scan.live?.qcReport?.genuine === false
+
 function ScanDetail({ scan }: { scan: Scan }) {
   const [mode, setMode] = useState<ImageMode>('chalky')
   const [pair, setPair] = useState(0)
   const [threshold, setThreshold] = useState(CHALKY_THRESHOLD)
   const [selected, setSelected] = useState<number | null>(null)
+  const liveRgb = useAuthImageUrl(scan.live?.assets.rgb)
 
   const whole = useMemo(() => wholeKernelLength(scan.kernels), [scan.kernels])
   const pairKernels = useMemo(() => scan.kernels.filter((k) => k.pair === pair), [scan.kernels, pair])
@@ -149,94 +193,133 @@ function ScanDetail({ scan }: { scan: Scan }) {
 
   if (!scan.chalk) {
     return (
-      <Card className="flex aspect-[16/7] items-center justify-center bg-forest p-6 text-center text-sm text-forest-fg/80">
-        {scan.status === 'failed' ? 'This run failed — no images or results are available.' : <PendingGrade status={scan.status} />}
+      <Card className="flex aspect-[16/7] flex-col items-center justify-center gap-1.5 bg-forest p-6 text-center text-sm text-forest-fg/85">
+        {scan.status === 'failed' ? (
+          <>
+            <p className="max-w-md font-medium">{runFailureMessage(scan.failureCode)}</p>
+            {scan.failureCode && <p className="font-mono text-xs text-forest-fg/65">Error code: {scan.failureCode}</p>}
+          </>
+        ) : (
+          <PendingGrade status={scan.status} />
+        )}
       </Card>
     )
   }
 
+  const unverifiedQc = isUnverifiedQc(scan)
+
   return (
-    <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr] lg:items-start">
-      {/* Left column (min-w-0 so the pair strip scrolls instead of widening the grid) */}
-      <div className="min-w-0 space-y-4">
-        <Card className="p-3">
-          <Tabs
-            value={mode}
-            onChange={setMode}
-            className="mb-3 rounded-lg bg-surface-2 p-1"
-            items={[
-              { value: 'chalky', label: 'Chalky regions' },
-              { value: 'outlines', label: 'Grain outlines' },
-              { value: 'rgb', label: 'RGB' },
-              { value: 'nir', label: 'NIR' },
-            ]}
-          />
-          <div className="aspect-square overflow-hidden rounded-lg bg-forest">
-            <GrainImage kernels={pairKernels} seed={scan.seed + pair} mode={mode} threshold={threshold} wholeLength={whole} selected={selected} onSelect={setSelected} />
+    <div className="space-y-4">
+      {unverifiedQc && (
+        <div role="status" className="flex items-start gap-2.5 rounded-lg border border-gold/50 bg-gold/10 px-3.5 py-2.5 text-xs text-fg">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-gold" />
+          <div>
+            <span className="font-semibold">Unverified QC</span> — Image quality checks for this pair came from a fixture engine (<span className="font-mono">genuine: false</span>)
+            and have not been verified against real optical QC.
           </div>
-          <ImageLegend mode={mode} />
-          <div className="scrollbar-none mt-3 flex gap-2 overflow-x-auto">
-            {Array.from({ length: scan.pairs }, (_, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() => setPair(i)}
-                className={cn('w-24 shrink-0 overflow-hidden rounded-md border-2 text-left', pair === i ? 'border-gold' : 'border-transparent opacity-80')}
-                aria-label={`Image pair ${i + 1}`}
-                aria-pressed={pair === i}
-              >
-                <div className="aspect-[4/3]">
-                  <GrainImage kernels={scan.kernels.filter((k) => k.pair === i)} seed={scan.seed + i} mode="rgb" />
-                </div>
-                <div className="bg-forest px-1.5 py-0.5 text-[10px] text-forest-fg">Pair {i + 1}</div>
-              </button>
-            ))}
-          </div>
-        </Card>
-
-        <ThresholdSweep scan={scan} threshold={threshold} onChange={setThreshold} />
-
-        {borderline.length > 0 && (
-          <Card>
-            <CardHeader
-              title={<span className="font-sans text-sm font-semibold">Borderline kernels</span>}
-              subtitle={`R_chalk between ${SWEEP_MIN.toFixed(2)} and ${SWEEP_MAX.toFixed(2)} — closest to the cut-off first`}
-              actions={<Badge tone="gold">{scan.chalk.borderline_count} kernels</Badge>}
-              className="pb-2"
+        </div>
+      )}
+      <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr] lg:items-start">
+        {/* Left column (min-w-0 so the pair strip scrolls instead of widening the grid) */}
+        <div className="min-w-0 space-y-4">
+          <Card className="p-3">
+            <Tabs
+              value={mode}
+              onChange={setMode}
+              className="mb-3 rounded-lg bg-surface-2 p-1"
+              items={[
+                { value: 'chalky', label: 'Chalky regions' },
+                { value: 'outlines', label: 'Grain outlines' },
+                { value: 'rgb', label: 'RGB' },
+                { value: 'nir', label: 'NIR' },
+              ]}
             />
-            <div className="grid grid-cols-2 gap-3 px-4 pb-4 sm:grid-cols-4">
-              {borderline.map((k) => (
-                <button key={k.kernel} type="button" onClick={() => select(k)} className="text-left" aria-label={`Show kernel ${k.kernel}`}>
-                  <div className={cn('relative aspect-[2/1] overflow-hidden rounded-md ring-2', selected === k.kernel ? 'ring-gold' : 'ring-transparent')}>
-                    <GrainCrop kernel={k} seed={scan.seed} mode="chalky" wholeLength={whole} />
-                    <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1 font-geist text-[10px] text-white tabular-nums">R {k.r_chalk!.toFixed(2)}</span>
-                  </div>
-                  <div className="mt-1 flex items-center justify-between text-[11px] text-fg-muted">
-                    Kernel #{k.kernel}
-                    <span className={k.r_chalk! >= CHALKY_THRESHOLD ? 'font-medium text-fg' : ''}>{k.r_chalk! >= CHALKY_THRESHOLD ? 'chalky' : 'not chalky'}</span>
-                  </div>
-                </button>
-              ))}
+            <div className="aspect-square overflow-hidden rounded-lg bg-forest">
+              {scan.live ? (
+                <RealScanImage
+                  live={scan.live}
+                  kernels={pairKernels}
+                  rgb={liveRgb}
+                  mode={mode}
+                  threshold={threshold}
+                  wholeLength={whole}
+                  selected={selected}
+                  onSelect={setSelected}
+                />
+              ) : (
+                <GrainImage kernels={pairKernels} seed={scan.seed + pair} mode={mode} threshold={threshold} wholeLength={whole} selected={selected} onSelect={setSelected} />
+              )}
             </div>
+            <ImageLegend mode={mode} live={Boolean(scan.live)} />
+            {!scan.live && (
+              <div className="scrollbar-none mt-3 flex gap-2 overflow-x-auto">
+                {Array.from({ length: scan.pairs }, (_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => setPair(i)}
+                    className={cn('w-24 shrink-0 overflow-hidden rounded-md border-2 text-left', pair === i ? 'border-gold' : 'border-transparent opacity-80')}
+                    aria-label={`Image pair ${i + 1}`}
+                    aria-pressed={pair === i}
+                  >
+                    <div className="aspect-[4/3]">
+                      <GrainImage kernels={scan.kernels.filter((k) => k.pair === i)} seed={scan.seed + i} mode="rgb" />
+                    </div>
+                    <div className="bg-forest px-1.5 py-0.5 text-[10px] text-forest-fg">Pair {i + 1}</div>
+                  </button>
+                ))}
+              </div>
+            )}
           </Card>
-        )}
 
-        <SizeDistribution kernels={scan.kernels} whole={whole} />
-      </div>
+          <ThresholdSweep scan={scan} threshold={threshold} onChange={setThreshold} />
 
-      {/* Right column */}
-      <div className="min-w-0 space-y-4">
-        <ChalkinessCard scan={scan} />
-        {selectedKernel && <KernelCard kernel={selectedKernel} whole={whole} onClose={() => setSelected(null)} />}
-        <RunCard scan={scan} />
-        <EstimatedGradeCard scan={scan} />
-        <ThresholdsTable scan={scan} />
+          {borderline.length > 0 && (
+            <Card>
+              <CardHeader
+                title={<span className="font-sans text-sm font-semibold">Borderline kernels</span>}
+                subtitle={`R_chalk between ${SWEEP_MIN.toFixed(2)} and ${SWEEP_MAX.toFixed(2)} — closest to the cut-off first`}
+                actions={<Badge tone="gold">{scan.chalk.borderline_count} kernels</Badge>}
+                className="pb-2"
+              />
+              <div className="grid grid-cols-2 gap-3 px-4 pb-4 sm:grid-cols-4">
+                {borderline.map((k) => (
+                  <button key={k.kernel} type="button" onClick={() => select(k)} className="text-left" aria-label={`Show kernel ${k.kernel}`}>
+                    <div className={cn('relative aspect-[2/1] overflow-hidden rounded-md ring-2', selected === k.kernel ? 'ring-gold' : 'ring-transparent')}>
+                      {scan.live ? (
+                        <RealKernelCrop kernel={k} rgbUrl={liveRgb.url} imageSize={scan.live.imageSize} />
+                      ) : (
+                        <GrainCrop kernel={k} seed={scan.seed} mode="chalky" wholeLength={whole} />
+                      )}
+                      <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1 font-geist text-[10px] text-white tabular-nums">R {k.r_chalk!.toFixed(2)}</span>
+                    </div>
+                    <div className="mt-1 flex items-center justify-between text-[11px] text-fg-muted">
+                      Kernel #{k.kernel}
+                      <span className={k.r_chalk! >= CHALKY_THRESHOLD ? 'font-medium text-fg' : ''}>{k.r_chalk! >= CHALKY_THRESHOLD ? 'chalky' : 'not chalky'}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </Card>
+          )}
+
+          <SizeDistribution kernels={scan.kernels} whole={whole} />
+        </div>
+
+        {/* Right column */}
+        <div className="min-w-0 space-y-4">
+          <ChalkinessCard scan={scan} />
+          {selectedKernel && <KernelCard kernel={selectedKernel} whole={whole} onClose={() => setSelected(null)} />}
+          <RunCard scan={scan} />
+          <EstimatedGradeCard scan={scan} />
+          <ThresholdsTable scan={scan} />
+        </div>
       </div>
     </div>
   )
 }
 
-function ImageLegend({ mode }: { mode: ImageMode }) {
+function ImageLegend({ mode, live }: { mode: ImageMode; live?: boolean }) {
   const items: [string, string][] =
     mode === 'chalky'
       ? [
@@ -255,7 +338,7 @@ function ImageLegend({ mode }: { mode: ImageMode }) {
           {l}
         </span>
       ))}
-      <span className="ml-auto">Tap a kernel to inspect it.</span>
+      <span className="ml-auto">{live && mode === 'nir' ? 'Switch to an RGB view to inspect kernels.' : 'Tap a kernel to inspect it.'}</span>
     </div>
   )
 }
@@ -296,9 +379,28 @@ function ChalkinessCard({ scan }: { scan: Scan }) {
 }
 
 function ThresholdSweep({ scan, threshold, onChange }: { scan: Scan; threshold: number; onChange: (t: number) => void }) {
-  const data = useMemo(() => sweep(scan.kernels), [scan.kernels])
-  const at = useMemo(() => chalkiness(scan.kernels, threshold), [scan.kernels, threshold])
-  const reported = scan.chalk?.count_chalky_pct ?? 0
+  const isLive = Boolean(scan.live)
+  const liveSweep = useQuery({
+    queryKey: ['scan-sweep', scan.id],
+    queryFn: () => getRunSweep(scan.id),
+    enabled: isLive && scan.status === 'graded',
+  })
+
+  const localData = useMemo(() => (isLive ? [] : sweep(scan.kernels)), [isLive, scan.kernels])
+  const localAt = useMemo(() => (isLive ? null : chalkiness(scan.kernels, threshold)), [isLive, scan.kernels, threshold])
+
+  const livePoints = useMemo(
+    () => (liveSweep.data?.points ?? []).map((p) => ({ threshold: p.threshold, count_chalky_pct: p.count_chalky_pct ?? 0, chalky_count: p.chalky_count ?? 0 })),
+    [liveSweep.data],
+  )
+  const data = isLive ? livePoints : localData
+  const livePoint = isLive ? livePoints.find((p) => Math.abs(p.threshold - threshold) < 1e-6) : undefined
+  const liveReported = isLive ? livePoints.find((p) => Math.abs(p.threshold - CHALKY_THRESHOLD) < 1e-6)?.count_chalky_pct : undefined
+
+  const atPct = isLive ? (livePoint?.count_chalky_pct ?? 0) : localAt!.count_chalky_pct
+  const atCount = isLive ? (livePoint?.chalky_count ?? 0) : localAt!.chalky_count
+  const reported = liveReported ?? scan.chalk?.count_chalky_pct ?? 0
+
   return (
     <Card>
       <CardHeader
@@ -307,59 +409,67 @@ function ThresholdSweep({ scan, threshold, onChange }: { scan: Scan; threshold: 
         className="pb-2"
       />
       <div className="px-4 pb-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <input
-            type="range"
-            min={SWEEP_MIN}
-            max={SWEEP_MAX}
-            step={SWEEP_STEP}
-            value={threshold}
-            onChange={(e) => onChange(+e.target.value)}
-            className="min-w-40 flex-1 accent-[var(--primary)]"
-            aria-label="Chalky threshold"
-          />
-          <span className="font-geist text-sm font-semibold tabular-nums">{threshold.toFixed(2)}</span>
-          {threshold !== CHALKY_THRESHOLD && (
-            <Button size="sm" variant="ghost" onClick={() => onChange(CHALKY_THRESHOLD)}>
-              Reset
-            </Button>
-          )}
-        </div>
-        <p className="mt-1 text-xs text-fg-muted">
-          At {threshold.toFixed(2)}: <ChalkPct pct={at.count_chalky_pct} /> chalky ({at.chalky_count} kernels)
-          {threshold !== CHALKY_THRESHOLD && (
-            <>
-              {' '}
-              ·{' '}
-              <b className="text-fg tabular-nums">
-                {at.count_chalky_pct - reported >= 0 ? '+' : ''}
-                {(at.count_chalky_pct - reported).toFixed(1)} pts
-              </b>{' '}
-              vs reported
-            </>
-          )}
-        </p>
-        <div className="mt-2 h-40">
-          <ResponsiveContainer>
-            <LineChart data={data} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-              <CartesianGrid stroke="var(--border)" vertical={false} />
-              <XAxis
-                dataKey="threshold"
-                type="number"
-                domain={[SWEEP_MIN, SWEEP_MAX]}
-                tick={{ fontSize: 10, fill: 'var(--fg-muted)' }}
-                tickCount={5}
-                axisLine={false}
-                tickLine={false}
+        {isLive && liveSweep.isLoading ? (
+          <Skeleton className="h-44" />
+        ) : isLive && liveSweep.error ? (
+          <QueryError error={liveSweep.error} what="the threshold sweep" onRetry={() => liveSweep.refetch()} />
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="range"
+                min={SWEEP_MIN}
+                max={SWEEP_MAX}
+                step={SWEEP_STEP}
+                value={threshold}
+                onChange={(e) => onChange(+e.target.value)}
+                className="min-w-40 flex-1 accent-[var(--primary)]"
+                aria-label="Chalky threshold"
               />
-              <YAxis tick={{ fontSize: 10, fill: 'var(--fg-muted)' }} axisLine={false} tickLine={false} unit="%" />
-              <Tooltip {...chartTooltip} formatter={(v) => [`${Number(v).toFixed(1)}%`, 'Chalky']} labelFormatter={(l) => `Threshold ${Number(l).toFixed(2)}`} />
-              <ReferenceLine x={CHALKY_THRESHOLD} stroke="var(--fg-muted)" strokeDasharray="4 4" />
-              <ReferenceLine x={threshold} stroke="var(--gold)" />
-              <Line type="stepAfter" dataKey="count_chalky_pct" stroke="var(--primary)" strokeWidth={2} dot={false} isAnimationActive={false} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
+              <span className="font-geist text-sm font-semibold tabular-nums">{threshold.toFixed(2)}</span>
+              {threshold !== CHALKY_THRESHOLD && (
+                <Button size="sm" variant="ghost" onClick={() => onChange(CHALKY_THRESHOLD)}>
+                  Reset
+                </Button>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-fg-muted">
+              At {threshold.toFixed(2)}: <ChalkPct pct={atPct} /> chalky ({atCount} kernels)
+              {threshold !== CHALKY_THRESHOLD && (
+                <>
+                  {' '}
+                  ·{' '}
+                  <b className="text-fg tabular-nums">
+                    {atPct - reported >= 0 ? '+' : ''}
+                    {(atPct - reported).toFixed(1)} pts
+                  </b>{' '}
+                  vs reported
+                </>
+              )}
+            </p>
+            <div className="mt-2 h-40">
+              <ResponsiveContainer>
+                <LineChart data={data} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+                  <CartesianGrid stroke="var(--border)" vertical={false} />
+                  <XAxis
+                    dataKey="threshold"
+                    type="number"
+                    domain={[SWEEP_MIN, SWEEP_MAX]}
+                    tick={{ fontSize: 10, fill: 'var(--fg-muted)' }}
+                    tickCount={5}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis tick={{ fontSize: 10, fill: 'var(--fg-muted)' }} axisLine={false} tickLine={false} unit="%" />
+                  <Tooltip {...chartTooltip} formatter={(v) => [`${Number(v).toFixed(1)}%`, 'Chalky']} labelFormatter={(l) => `Threshold ${Number(l).toFixed(2)}`} />
+                  <ReferenceLine x={CHALKY_THRESHOLD} stroke="var(--fg-muted)" strokeDasharray="4 4" />
+                  <ReferenceLine x={threshold} stroke="var(--gold)" />
+                  <Line type="stepAfter" dataKey="count_chalky_pct" stroke="var(--primary)" strokeWidth={2} dot={false} isAnimationActive={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </>
+        )}
       </div>
     </Card>
   )
@@ -440,6 +550,17 @@ function KernelCard({ kernel: k, whole, onClose }: { kernel: Kernel; whole: numb
 
 function RunCard({ scan }: { scan: Scan }) {
   const quality = scan.registrationPx != null ? registrationQuality(scan.registrationPx) : null
+  const unverifiedQc = isUnverifiedQc(scan)
+  const qcBadge = scan.live ? (
+    unverifiedQc ? (
+      <Badge tone="gold">Unverified QC</Badge>
+    ) : (
+      <Badge tone={scan.live.qcStatus === 'passed' ? 'green' : scan.live.qcStatus === 'failed' ? 'red' : 'gold'} className="capitalize">
+        {scan.live.qcStatus}
+      </Badge>
+    )
+  ) : null
+
   return (
     <Card>
       <CardHeader title={<span className="font-sans text-sm font-semibold">Run</span>} className="pb-2" />
@@ -447,9 +568,13 @@ function RunCard({ scan }: { scan: Scan }) {
         {[
           [
             'Model',
-            <span key="m">
-              <b>{scan.model.config}</b> · {MODEL_CONFIG[scan.model.config]}
-            </span>,
+            scan.model.config != null ? (
+              <span key="m">
+                <b>{scan.model.config}</b> · {MODEL_CONFIG[scan.model.config]}
+              </span>
+            ) : (
+              '—'
+            ),
           ],
           ['Method', METHOD[scan.model.method]],
           [
@@ -458,6 +583,7 @@ function RunCard({ scan }: { scan: Scan }) {
               {scan.model.version}
             </span>,
           ],
+          ...(qcBadge ? [['Image QC', qcBadge]] : []),
           [
             'RGB–NIR registration',
             scan.registrationPx != null ? (
@@ -473,7 +599,7 @@ function RunCard({ scan }: { scan: Scan }) {
           ['Image pairs', scan.pairs],
           ['Paddy · foreign matter', `${scan.paddyCount} · ${scan.foreignCount}`],
           ['Cultivar', cultivarLabel(scan.cultivar)],
-          ['Operator', scan.operator],
+          ['Operator', scan.operator || '—'],
         ].map(([k, v]) => (
           <div key={String(k)} className="flex items-center justify-between gap-3 py-2">
             <dt className="text-fg-muted">{k}</dt>

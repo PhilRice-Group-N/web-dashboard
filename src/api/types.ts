@@ -1,5 +1,6 @@
 import type { Factor, FactorValues, Grade } from '@/lib/grading'
 import type { ChalkinessSummary, Method, ModelConfig } from '@/lib/chalkiness'
+import type { CocoRle, QcStatus, RunFailureCode } from './runs'
 
 export type ScanStatus = 'graded' | 'pending' | 'processing' | 'failed'
 export type DeviceStatus = 'active' | 'maintenance' | 'offline'
@@ -51,7 +52,7 @@ export interface Kernel {
 }
 
 export interface RunModel {
-  config: ModelConfig
+  config: ModelConfig | null
   method: Method
   version: string
 }
@@ -63,6 +64,18 @@ export interface CultivarRef {
   common_name: string | null
 }
 
+/** Extra metadata available only for scans loaded from the live api-server (omitted in demo mode). */
+export interface ScanLiveData {
+  assets: { rgb: string; nir?: string }
+  imageSize: { width: number; height: number }
+  qcStatus: QcStatus
+  qcReport: Record<string, unknown> | null
+  /** Raw `model_arm` from the server (`null` when absent on a 0-kernel run). */
+  modelArm: string | null
+  /** Server COCO RLE masks keyed by `kernel` (`kernel_index`), in native RGB pixel coordinates. */
+  masks: Record<number, { grain: CocoRle; chalk: CocoRle | null }>
+}
+
 /** A scan is one grading run over all image pairs of a sample. */
 export interface Scan {
   id: string
@@ -71,6 +84,8 @@ export interface Scan {
   cultivar: CultivarRef | null
   region: string
   status: ScanStatus
+  /** Server failure code when `status === 'failed'` (live mode). */
+  failureCode?: RunFailureCode | null
   capturedAt: string
   /** Image pairs (RGB + NIR frames) in the run */
   pairs: number
@@ -89,6 +104,8 @@ export interface Scan {
   registrationPx: number | null
   /** Seed for the generated sample image */
   seed: number
+  /** Present only for scans loaded from the live api-server; omitted in demo mode. */
+  live?: ScanLiveData
 }
 
 export interface Suggestion {

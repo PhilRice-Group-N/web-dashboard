@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import goldenFixture from '@/api/__fixtures__/kernel-v1-golden-provisional.json'
 import type { KernelRecord } from '@/api/runs'
-import { decodeCocoRle } from './rle'
+import { cropMask, decodeCocoRle } from './rle'
 
 const golden = goldenFixture.record as unknown as KernelRecord
 
@@ -108,5 +108,42 @@ describe('decodeCocoRle', () => {
     expect(() => decodeCocoRle({ size: [2, 2], counts: '011L' })).toThrow()
     // Overlong varint (> 6 continuation bytes)
     expect(() => decodeCocoRle({ size: [2, 2], counts: 'dddddddd0' })).toThrow()
+  })
+})
+
+describe('cropMask', () => {
+  it('matches the full decoded golden grain and chalk masks inside the bounding box', () => {
+    const fullGrain = decodeCocoRle(golden.grain_mask_rle)
+    const fullChalk = decodeCocoRle(golden.clipped_chalk_rle!)
+    const [x1, y1, x2, y2] = golden.bbox_xyxy_px
+    const box = { x1, y1, x2, y2 }
+
+    const croppedGrain = cropMask(golden.grain_mask_rle, box, 1)
+    expect(croppedGrain).toMatchObject({ x0: x1 - 1, y0: y1 - 1, w: x2 - x1 + 2, h: y2 - y1 + 2 })
+    expect(croppedGrain.data).toHaveLength(croppedGrain.w * croppedGrain.h)
+
+    for (let y = croppedGrain.y0; y < croppedGrain.y0 + croppedGrain.h; y++) {
+      for (let x = croppedGrain.x0; x < croppedGrain.x0 + croppedGrain.w; x++) {
+        expect(croppedGrain.data[(y - croppedGrain.y0) * croppedGrain.w + (x - croppedGrain.x0)]).toBe(fullGrain.data[y * fullGrain.width + x])
+      }
+    }
+
+    const croppedChalk = cropMask(golden.clipped_chalk_rle!, box)
+    expect(croppedChalk).toMatchObject({ x0: x1, y0: y1, w: x2 - x1, h: y2 - y1 })
+    let chalkPixels = 0
+    for (let y = croppedChalk.y0; y < croppedChalk.y0 + croppedChalk.h; y++) {
+      for (let x = croppedChalk.x0; x < croppedChalk.x0 + croppedChalk.w; x++) {
+        const v = croppedChalk.data[(y - croppedChalk.y0) * croppedChalk.w + (x - croppedChalk.x0)]!
+        expect(v).toBe(fullChalk.data[y * fullChalk.width + x])
+        chalkPixels += v
+      }
+    }
+    expect(chalkPixels).toBe(golden.chalky_pixels)
+  })
+
+  it('clamps crop coordinates to image bounds when margin extends past edges', () => {
+    const crop = cropMask({ size: [3, 5], counts: '011060L0' }, { x1: 0, y1: 0, x2: 5, y2: 3 }, 4)
+    expect(crop).toMatchObject({ x0: 0, y0: 0, w: 5, h: 3 })
+    expect(Array.from(crop.data)).toEqual([1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1])
   })
 })
