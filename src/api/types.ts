@@ -55,6 +55,75 @@ export interface RunModel {
   version: string
 }
 
+export interface ApiSampleSummary {
+  detected_count: number
+  eligible_kernel_count: number
+  eligible_valid_kernel_count: number
+  excluded_kernel_count: number
+  invalid_kernel_count: number
+  unmatched_kernel_count: number
+  chalky_kernel_count: number | null
+  count_chalky_pct: number | null
+  mean_r_chalk: number | null
+  area_weighted_chalky_pct: number | null
+  comparable_scale_verified: boolean
+  official_gravimetric_chalky_pct: number | null
+}
+
+export interface ApiSweepPoint {
+  threshold: number
+  chalky_count?: number
+  count_chalky_pct: number | null
+}
+
+export interface ApiKernelRecord {
+  kernel_id: string
+  kernel_index: number
+  grain_class: string
+  is_eligible_for_chalkiness: boolean
+  measurement_validity: string
+  invalid_reason: string | null
+  grain_pixels: number | null
+  chalky_pixels: number | null
+  r_chalk: number | null
+  is_chalky_at_050: boolean | null
+  is_borderline_040_060: boolean | null
+  exploratory_severity_band: string | null
+  confidence_grain: number | null
+  bbox_xyxy_px: [number, number, number, number] | null
+  image_size_hw: [number, number] | null
+}
+
+export interface ApiRunProvenance {
+  rawStatus: string
+  sealed: boolean
+  failureCode: string | null
+  jobId: string | null
+  origin: string
+  inferenceLocation: string | null
+  imagePairId: string
+  sampleId: string | null
+  sessionId: string | null
+  captureSource: string | null
+  modelArtifactId: string | null
+  modelFamily: string | null
+  modelArm: string | null
+  modelVersion: string | null
+  quantificationParadigm: string | null
+  grainvisionCoreVersion: string | null
+  onnxruntimeVersion: string | null
+  artifactSha256: string | null
+  artifactIdentitySha256: string | null
+  configSha256: string | null
+  rgbSha256: string | null
+  nirSha256: string | null
+  registrationStatus: string | null
+  eccCorrelation: number | null
+  rgbAssetPath: string | null
+  nirAssetPath: string | null
+  isPreferredDemoModel: boolean
+}
+
 /** A scan is one grading run over all image pairs of a sample. */
 export interface Scan {
   id: string
@@ -81,6 +150,11 @@ export interface Scan {
   registrationPx: number | null
   /** Seed for the generated sample image */
   seed: number
+  /** Present when loaded from the real api-server (/v1/runs) — all metrics are API-sourced. */
+  apiProvenance?: ApiRunProvenance
+  apiSummary?: ApiSampleSummary | null
+  apiSweepPoints?: ApiSweepPoint[]
+  apiKernels?: ApiKernelRecord[]
 }
 
 export interface Suggestion {

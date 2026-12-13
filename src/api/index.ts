@@ -7,7 +7,8 @@ import { devices, scans, suggestions } from '@/mocks/seed'
 import { FACTORS, GRADES, type Factor, type Grade } from '@/lib/grading'
 import { chalkiness, estimateGrade, estimatedFactors } from '@/lib/chalkiness'
 import { sleep } from '@/lib/utils'
-import { API_BASE, ApiError } from './http'
+import { API_BASE, ApiError, USE_MOCKS } from './http'
+import { getApiScan, listApiScans } from './runs'
 import { useSession } from '@/auth/session'
 import type { AnalyticsFilters, HealthResponse, ResultsQuery, Scan, Suggestion, TestGradingInput } from './types'
 
@@ -52,6 +53,7 @@ export function scanNeedsAttention(s: Scan) {
 }
 
 export async function listScans(q: ResultsQuery): Promise<Scan[]> {
+  if (!USE_MOCKS) return listApiScans(q, chalkBand, scanNeedsAttention)
   await latency()
   const term = q.search.trim().toLowerCase()
   return scans.filter((s) => {
@@ -70,6 +72,25 @@ export async function listScans(q: ResultsQuery): Promise<Scan[]> {
 }
 
 export async function getResultsSummary(region: string | 'all') {
+  if (!USE_MOCKS) {
+    const all = await listApiScans({ tab: 'all', chalk: 'all', search: '', deviceId: 'all', region }, chalkBand, scanNeedsAttention)
+    const today = new Date().toDateString()
+    const yesterday = new Date(Date.now() - 86_400_000).toDateString()
+    const scansToday = all.filter((s) => new Date(s.capturedAt).toDateString() === today).length
+    const scansYesterday = all.filter((s) => new Date(s.capturedAt).toDateString() === yesterday).length
+    const graded = all.filter((s) => s.chalk != null)
+    const latest = graded[0] ?? null
+    return {
+      scansToday,
+      scansDelta: scansToday - scansYesterday,
+      online: 1,
+      totalDevices: 1,
+      avgChalkyPct: latest?.chalk?.count_chalky_pct ?? null,
+      meanRChalk: latest?.chalk?.mean_r_chalk ?? null,
+      recentRuns: graded.length,
+      attentionCount: all.filter(scanNeedsAttention).length,
+    }
+  }
   await latency()
   const inRegion = scans.filter((s) => region === 'all' || s.region === region)
   const today = new Date().toDateString()
@@ -94,6 +115,7 @@ export async function getResultsSummary(region: string | 'all') {
 }
 
 export async function getScan(id: string): Promise<Scan> {
+  if (!USE_MOCKS) return getApiScan(id)
   await latency()
   const s = scans.find((x) => x.id === id)
   if (!s) throw new ApiError('Scan not found.', 404, 'not_found')

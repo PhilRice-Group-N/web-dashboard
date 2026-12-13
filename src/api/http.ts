@@ -67,3 +67,13 @@ export async function request<T>(path: string, init: RequestInit & { json?: unkn
   if (isEnvelope(body)) throw new ApiError(body.message, res.status, body.error, body.request_id ?? requestId, body.details ?? {})
   throw new ApiError(`Request failed (${res.status}).`, res.status, `http_${res.status}`, requestId)
 }
+
+export async function requestBlob(path: string): Promise<Blob> {
+  const h = new Headers()
+  const token = await tokenProvider()
+  if (token) h.set('Authorization', `Bearer ${token}`)
+  const res = await fetch(`${API_BASE}${path}`, { headers: h })
+  if (res.ok) return res.blob()
+  if (res.status === 401) onUnauthorized()
+  throw new ApiError(`Asset request failed (${res.status}).`, res.status, `http_${res.status}`)
+}

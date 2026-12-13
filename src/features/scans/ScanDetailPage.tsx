@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, ChevronDown, Download, Info } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ChevronDown, Download, Info } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { getScan } from '@/api'
-import type { Kernel, Scan } from '@/api/types'
+import { fetchRunAssetObjectUrl } from '@/api/runs'
+import type { ApiKernelRecord, Kernel, Scan } from '@/api/types'
 import { PageBody, Topbar } from '@/components/layout/AppShell'
 import { GrainCrop, GrainImage, type ImageMode } from '@/components/GrainImage'
 import { ChalkPct, GradeBadge, GradeLadder, LABEL_COLOR, PendingGrade } from '@/components/grade'
@@ -73,6 +74,8 @@ export default function ScanDetailPage() {
           </div>
         ) : error || !scan ? (
           <QueryError error={error ?? new Error('This scan returned no data.')} what="this scan" onRetry={() => refetch()} />
+        ) : scan.apiProvenance ? (
+          <ApiScanDetail scan={scan} />
         ) : (
           <ScanDetail scan={scan} />
         )}
@@ -83,6 +86,41 @@ export default function ScanDetailPage() {
 
 /** Per-kernel export for the weight-estimation work and offline analysis (concept proposal: JSON/CSV per kernel). */
 function ExportKernels({ scan }: { scan: Scan }) {
+  if (scan.apiKernels && scan.apiProvenance) {
+    const base = `kernels-${scan.id.slice(0, 8)}`
+    return (
+      <>
+        <Button variant="outline" size="sm" onClick={() => downloadFile(`${base}.csv`, toCsv(scan.apiKernels!.map((k) => ({
+          run_id: scan.id,
+          kernel_index: k.kernel_index,
+          grain_class: k.grain_class,
+          measurement_validity: k.measurement_validity,
+          invalid_reason: k.invalid_reason ?? '',
+          grain_pixels: k.grain_pixels ?? '',
+          chalky_pixels: k.chalky_pixels ?? '',
+          r_chalk: k.r_chalk ?? '',
+          is_chalky_at_050: k.is_chalky_at_050 ?? '',
+          severity_band: k.exploratory_severity_band ?? '',
+          confidence_grain: k.confidence_grain ?? '',
+        }))))}>
+          <Download /> Kernels CSV
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            downloadFile(
+              `${base}.json`,
+              JSON.stringify({ run_id: scan.id, provenance: scan.apiProvenance, summary: scan.apiSummary, kernels: scan.apiKernels }, null, 2),
+              'application/json',
+            )
+          }
+        >
+          <Download /> JSON
+        </Button>
+      </>
+    )
+  }
   const whole = wholeKernelLength(scan.kernels)
   const rows = scan.kernels.map((k) => ({
     run_id: scan.id,
@@ -605,6 +643,389 @@ function ThresholdsTable({ scan }: { scan: Scan }) {
           <p className="mt-2 text-[11px] text-fg-muted">Limits are by weight in the standard; this scan’s values are by kernel count.</p>
         </div>
       )}
+    </Card>
+  )
+}
+
+function useAssetUrl(path: string | null) {
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!path) {
+      setUrl(null)
+      return
+    }
+    let revoked = false
+    let objectUrl: string | null = null
+    fetchRunAssetObjectUrl(path)
+      .then((u) => {
+        if (revoked) URL.revokeObjectURL(u)
+        else {
+          objectUrl = u
+          setUrl(u)
+        }
+      })
+      .catch(() => {
+        if (!revoked) setUrl(null)
+      })
+    return () => {
+      revoked = true
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [path])
+  return url
+}
+
+function ApiScanDetail({ scan }: { scan: Scan }) {
+  const p = scan.apiProvenance!
+  const s = scan.apiSummary ?? null
+  const kernels = scan.apiKernels ?? []
+  const points = scan.apiSweepPoints ?? []
+  const [channel, setChannel] = useState<'boxes' | 'rgb' | 'nir'>('boxes')
+  const [threshold, setThreshold] = useState(CHALKY_THRESHOLD)
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null)
+
+  const rgbUrl = useAssetUrl(p.rgbAssetPath)
+  const nirUrl = useAssetUrl(p.nirAssetPath)
+  const activeUrl = channel === 'nir' ? nirUrl : rgbUrl
+  const [imgH, imgW] = kernels[0]?.image_size_hw ?? [2592, 4608]
+
+  const sweepPoint = useMemo(
+    () => points.find((pt) => Math.abs(pt.threshold - threshold) < 1e-4) ?? null,
+    [points, threshold],
+  )
+  const selectedKernel = selectedIdx != null ? kernels.find((k) => k.kernel_index === selectedIdx) ?? null : null
+
+  return (
+    <div className="space-y-4">
+      <Card className="border-gold/50 bg-gold/10 p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="flex items-center gap-2 font-semibold text-fg">
+            <AlertTriangle className="size-4 shrink-0 text-gold" />
+            EXPERIMENTAL DEMO MODEL — not scientifically validated
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={p.rawStatus === 'succeeded' ? 'green' : p.rawStatus === 'failed' ? 'red' : 'gold'}>
+              status: {p.rawStatus}
+              {p.sealed ? ' · sealed' : ''}
+            </Badge>
+            {p.inferenceLocation && <Badge tone="outline">{p.inferenceLocation}</Badge>}
+            {p.isPreferredDemoModel && <Badge tone="green">target model D</Badge>}
+          </div>
+        </div>
+      </Card>
+
+      {!p.sealed || !s ? (
+        <Card className="flex aspect-[16/6] flex-col items-center justify-center gap-2 bg-forest p-6 text-center text-sm text-forest-fg/90">
+          {p.rawStatus === 'failed' ? (
+            <>
+              <div className="font-semibold">Run failed ({p.failureCode ?? 'unknown'})</div>
+              <div className="font-mono text-xs opacity-80">run_id={scan.id} · pair_id={p.imagePairId}</div>
+            </>
+          ) : (
+            <PendingGrade status={scan.status} />
+          )}
+        </Card>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr] lg:items-start">
+          <div className="min-w-0 space-y-4">
+            <Card className="p-3">
+              <Tabs
+                value={channel}
+                onChange={setChannel}
+                className="mb-3 rounded-lg bg-surface-2 p-1"
+                items={[
+                  { value: 'boxes', label: 'RGB + kernel detections' },
+                  { value: 'rgb', label: 'RGB frame' },
+                  { value: 'nir', label: 'NIR frame' },
+                ]}
+              />
+              <div className="relative aspect-[16/9] overflow-hidden rounded-lg bg-forest">
+                {activeUrl ? (
+                  <>
+                    <img
+                      src={activeUrl}
+                      alt={channel === 'nir' ? 'Captured NIR frame' : 'Captured RGB frame'}
+                      className="size-full object-contain"
+                    />
+                    {channel === 'boxes' && (
+                      <svg
+                        viewBox={`0 0 ${imgW} ${imgH}`}
+                        className="absolute inset-0 size-full"
+                        preserveAspectRatio="xMidYMid meet"
+                      >
+                        {kernels.map((k) => {
+                          if (!k.bbox_xyxy_px) return null
+                          const [x1, y1, x2, y2] = k.bbox_xyxy_px
+                          const stroke =
+                            k.measurement_validity !== 'valid'
+                              ? '#8a8f86'
+                              : k.is_chalky_at_050
+                                ? '#e0703f'
+                                : k.is_borderline_040_060
+                                  ? '#e6b54a'
+                                  : '#9ccf6a'
+                          const isSel = selectedIdx === k.kernel_index
+                          return (
+                            <g
+                              key={k.kernel_id}
+                              onClick={() => setSelectedIdx(k.kernel_index)}
+                              className="cursor-pointer"
+                            >
+                              <rect
+                                x={x1}
+                                y={y1}
+                                width={Math.max(4, x2 - x1)}
+                                height={Math.max(4, y2 - y1)}
+                                fill={isSel ? 'rgba(230,181,74,0.22)' : 'transparent'}
+                                stroke={isSel ? '#ffffff' : stroke}
+                                strokeWidth={isSel ? 12 : 7}
+                                rx={8}
+                              />
+                            </g>
+                          )
+                        })}
+                      </svg>
+                    )}
+                  </>
+                ) : (
+                  <div className="flex size-full items-center justify-center text-xs text-forest-fg/70">
+                    Loading captured image from api-server…
+                  </div>
+                )}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-fg-muted">
+                <span className="flex items-center gap-1.5">
+                  <span className="size-2.5 rounded-full" style={{ background: '#9ccf6a' }} /> valid clear (&lt;0.50)
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="size-2.5 rounded-full" style={{ background: '#e0703f' }} /> chalky (R_chalk ≥ 0.50)
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="size-2.5 rounded-full" style={{ background: '#8a8f86' }} /> excluded / invalid
+                </span>
+                <span className="ml-auto font-mono">pair {shortId(p.imagePairId, 12)}</span>
+              </div>
+            </Card>
+
+            {points.length > 0 && (
+              <Card>
+                <CardHeader
+                  title={<span className="font-sans text-sm font-semibold">Threshold sensitivity (API /sweep)</span>}
+                  subtitle="Read-only threshold sweep returned by grainvision_core via GET /v1/runs/{id}/sweep. Operational cut-off = 0.50."
+                  className="pb-2"
+                />
+                <div className="px-4 pb-4">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <input
+                      type="range"
+                      min={SWEEP_MIN}
+                      max={SWEEP_MAX}
+                      step={SWEEP_STEP}
+                      value={threshold}
+                      onChange={(e) => setThreshold(+e.target.value)}
+                      className="min-w-40 flex-1 accent-[var(--primary)]"
+                      aria-label="Chalky threshold"
+                    />
+                    <span className="font-geist text-sm font-semibold tabular-nums">{threshold.toFixed(2)}</span>
+                  </div>
+                  {sweepPoint && sweepPoint.count_chalky_pct != null && (
+                    <p className="mt-1 text-xs text-fg-muted">
+                      At {sweepPoint.threshold.toFixed(2)}:{' '}
+                      <ChalkPct pct={sweepPoint.count_chalky_pct} /> chalky
+                      {sweepPoint.chalky_count != null ? ` (${sweepPoint.chalky_count} kernels)` : ''}
+                    </p>
+                  )}
+                  <div className="mt-2 h-36">
+                    <ResponsiveContainer>
+                      <LineChart data={points} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+                        <CartesianGrid stroke="var(--border)" vertical={false} />
+                        <XAxis
+                          dataKey="threshold"
+                          type="number"
+                          domain={[SWEEP_MIN, SWEEP_MAX]}
+                          tick={{ fontSize: 10, fill: 'var(--fg-muted)' }}
+                          tickCount={5}
+                          axisLine={false}
+                          tickLine={false}
+                        />
+                        <YAxis tick={{ fontSize: 10, fill: 'var(--fg-muted)' }} axisLine={false} tickLine={false} unit="%" />
+                        <Tooltip {...chartTooltip} formatter={(v) => [`${Number(v).toFixed(2)}%`, 'Chalky']} labelFormatter={(l) => `Threshold ${Number(l).toFixed(2)}`} />
+                        <ReferenceLine x={CHALKY_THRESHOLD} stroke="var(--fg-muted)" strokeDasharray="4 4" />
+                        <ReferenceLine x={threshold} stroke="var(--gold)" />
+                        <Line type="stepAfter" dataKey="count_chalky_pct" stroke="var(--primary)" strokeWidth={2} dot={false} isAnimationActive={false} />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              </Card>
+            )}
+
+            <ApiKernelsTable kernels={kernels} selectedIdx={selectedIdx} onSelect={setSelectedIdx} />
+          </div>
+
+          <div className="min-w-0 space-y-4">
+            <Card className="p-4 sm:p-5">
+              <div className="eyebrow mb-1">Chalkiness · grainvision_core summary (threshold 0.50)</div>
+              <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+                <div>
+                  {s.count_chalky_pct != null ? (
+                    <ChalkPct pct={s.count_chalky_pct} className="font-serif text-5xl font-normal" />
+                  ) : (
+                    <div className="font-serif text-4xl">—</div>
+                  )}
+                  <div className="text-xs text-fg-muted">chalky % by count</div>
+                </div>
+                <div>
+                  <div className="font-serif text-3xl tabular-nums">
+                    {s.mean_r_chalk != null ? s.mean_r_chalk.toFixed(6) : '—'}
+                  </div>
+                  <div className="text-xs text-fg-muted">mean R_chalk</div>
+                </div>
+              </div>
+              <dl className="mt-4 grid grid-cols-3 gap-2 text-center sm:grid-cols-5">
+                {[
+                  ['Valid', `${s.eligible_valid_kernel_count}`],
+                  ['Excluded', `${s.excluded_kernel_count}`],
+                  ['Invalid', `${s.invalid_kernel_count}`],
+                  ['Chalky', `${s.chalky_kernel_count ?? 0}`],
+                  ['Detected', `${s.detected_count}`],
+                ].map(([k, v]) => (
+                  <div key={k} className="rounded-lg bg-surface-2 px-2 py-2">
+                    <dd className="font-geist text-base font-semibold tabular-nums">{v}</dd>
+                    <dt className="text-[10px] text-fg-muted">{k}</dt>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-3 text-[11px] leading-relaxed text-fg-muted">
+                All summary and kernel values come directly from api-server / grainvision_core ({p.grainvisionCoreVersion ?? '0.1.0'}) with zero frontend calculation.
+              </p>
+            </Card>
+
+            {selectedKernel && (
+              <Card className="p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold">Kernel #{selectedKernel.kernel_index}</span>
+                  <Button size="sm" variant="ghost" onClick={() => setSelectedIdx(null)}>
+                    Close
+                  </Button>
+                </div>
+                <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+                  {[
+                    ['Class', selectedKernel.grain_class],
+                    ['Validity', selectedKernel.measurement_validity],
+                    ['R_chalk', selectedKernel.r_chalk != null ? selectedKernel.r_chalk.toFixed(6) : '—'],
+                    ['Chalky @ 0.50', selectedKernel.is_chalky_at_050 == null ? '—' : selectedKernel.is_chalky_at_050 ? 'yes' : 'no'],
+                    ['Grain px', `${selectedKernel.grain_pixels ?? '—'}`],
+                    ['Chalky px', `${selectedKernel.chalky_pixels ?? '—'}`],
+                    ['Severity band', selectedKernel.exploratory_severity_band ?? '—'],
+                    ['Confidence', selectedKernel.confidence_grain != null ? `${(selectedKernel.confidence_grain * 100).toFixed(1)}%` : '—'],
+                  ].map(([dt, dd]) => (
+                    <div key={dt} className="flex justify-between gap-2 border-b border-border py-1">
+                      <dt className="text-fg-muted">{dt}</dt>
+                      <dd className="font-mono tabular-nums">{dd}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </Card>
+            )}
+
+            <Card>
+              <CardHeader title={<span className="font-sans text-sm font-semibold">Provenance & runtime</span>} className="pb-2" />
+              <dl className="divide-y divide-border px-4 pb-3 text-xs">
+                {[
+                  ['Run ID', <span key="run" className="font-mono text-[11px]">{scan.id}</span>],
+                  ['Image pair ID', <span key="pair" className="font-mono text-[11px]">{p.imagePairId}</span>],
+                  ['Status', `${p.rawStatus}${p.sealed ? ' (sealed)' : ''}`],
+                  ['Inference location', <span key="loc" className="font-mono">{p.inferenceLocation ?? '—'}</span>],
+                  [
+                    'Model',
+                    <span key="mod" className="font-mono text-[11px]">
+                      {p.modelFamily ?? 'yolo26n-seg'} · {p.modelArm ?? 'D_4ch_early_fusion'} · {p.modelVersion ?? '0.2.0-demo'}
+                    </span>,
+                  ],
+                  ['Model validation', 'EXPERIMENTAL DEMO MODEL'],
+                  ['Model artifact ID', <span key="mid" className="font-mono text-[11px]">{p.modelArtifactId ?? '—'}</span>],
+                  ['Paradigm', <span key="par" className="font-mono text-[11px]">{p.quantificationParadigm ?? '—'}</span>],
+                  ['AI Core / ORT', <span key="ort" className="font-mono">{p.grainvisionCoreVersion ?? '—'} / {p.onnxruntimeVersion ?? '—'}</span>],
+                  [
+                    'RGB–NIR registration',
+                    p.registrationStatus ? `${p.registrationStatus}${p.eccCorrelation != null ? ` (ECC ${p.eccCorrelation.toFixed(4)})` : ''}` : '—',
+                  ],
+                  ['Processing duration', scan.processingMs != null ? `${(scan.processingMs / 1000).toFixed(2)} s` : '—'],
+                  ['Artifact SHA-256', <span key="asha" className="font-mono text-[11px]">{p.artifactSha256 ? `${p.artifactSha256.slice(0, 16)}…` : '—'}</span>],
+                  ['RGB / NIR SHA-256', <span key="isha" className="font-mono text-[11px]">{p.rgbSha256 ? `${p.rgbSha256.slice(0, 10)}… / ${p.nirSha256?.slice(0, 10) ?? '—'}…` : '—'}</span>],
+                ].map(([k, v]) => (
+                  <div key={String(k)} className="flex items-center justify-between gap-3 py-1.5">
+                    <dt className="shrink-0 text-fg-muted">{k}</dt>
+                    <dd className="truncate text-right font-medium">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </Card>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ApiKernelsTable({
+  kernels,
+  selectedIdx,
+  onSelect,
+}: {
+  kernels: ApiKernelRecord[]
+  selectedIdx: number | null
+  onSelect: (idx: number) => void
+}) {
+  return (
+    <Card>
+      <CardHeader
+        title={<span className="font-sans text-sm font-semibold">Kernel measurements ({kernels.length})</span>}
+        subtitle="Persisted records from GET /v1/runs/{id}/kernels"
+        className="pb-2"
+      />
+      <div className="max-h-72 overflow-auto px-4 pb-3">
+        <table className="w-full text-xs">
+          <thead>
+            <tr className="eyebrow sticky top-0 border-b border-border bg-surface text-left">
+              <th className="py-1.5 font-semibold">#</th>
+              <th className="py-1.5 font-semibold">Class</th>
+              <th className="py-1.5 font-semibold">Validity</th>
+              <th className="py-1.5 text-right font-semibold">Grain px</th>
+              <th className="py-1.5 text-right font-semibold">Chalky px</th>
+              <th className="py-1.5 text-right font-semibold">R_chalk</th>
+              <th className="py-1.5 text-right font-semibold">@0.50</th>
+            </tr>
+          </thead>
+          <tbody>
+            {kernels.map((k) => (
+              <tr
+                key={k.kernel_id}
+                onClick={() => onSelect(k.kernel_index)}
+                className={cn(
+                  'cursor-pointer border-b border-border/70 last:border-0 hover:bg-surface-2',
+                  selectedIdx === k.kernel_index && 'bg-gold/15',
+                )}
+              >
+                <td className="py-1.5 font-mono tabular-nums">{k.kernel_index}</td>
+                <td className="py-1.5 font-mono">{k.grain_class}</td>
+                <td className="py-1.5">
+                  <Badge tone={k.measurement_validity === 'valid' ? 'green' : 'gold'}>{k.measurement_validity}</Badge>
+                </td>
+                <td className="py-1.5 text-right font-mono tabular-nums">{k.grain_pixels ?? '—'}</td>
+                <td className="py-1.5 text-right font-mono tabular-nums">{k.chalky_pixels ?? '—'}</td>
+                <td className="py-1.5 text-right font-mono font-semibold tabular-nums">
+                  {k.r_chalk != null ? k.r_chalk.toFixed(4) : '—'}
+                </td>
+                <td className="py-1.5 text-right">
+                  {k.is_chalky_at_050 == null ? '—' : k.is_chalky_at_050 ? <Badge tone="red">chalky</Badge> : 'clear'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </Card>
   )
 }

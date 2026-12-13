@@ -72,6 +72,10 @@ function fail(f: Fixture): never {
 }
 
 export function createMockProvider(): AuthProvider & { confirmEmail(email: string): void } {
+  const devBearer = (import.meta.env.VITE_DEV_BEARER_TOKEN as string | undefined)?.trim() || null
+  if (devBearer && !read()) {
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ email: 'operator@grainvision.local', scenario: 'admin' }))
+  }
   const listeners = new Set<() => void>()
   const emit = () => listeners.forEach((cb) => cb())
   const write = (s: MockSession | null) => {
@@ -81,7 +85,7 @@ export function createMockProvider(): AuthProvider & { confirmEmail(email: strin
   }
   addEventListener('storage', (e) => e.key === SESSION_KEY && emit())
 
-  return {
+  const base: AuthProvider & { confirmEmail(email: string): void } = {
     kind: 'mock',
     async signInWithPassword(email, password) {
       await new Promise((r) => setTimeout(r, 300))
@@ -106,11 +110,13 @@ export function createMockProvider(): AuthProvider & { confirmEmail(email: strin
     },
     async getAccessToken() {
       const s = read()
-      return s ? `mock-token:${s.scenario}` : null
+      if (!s) return null
+      return devBearer ?? `mock-token:${s.scenario}`
     },
     async refresh() {
       const s = read()
-      return s && s.scenario !== 'expired' ? `mock-token:${s.scenario}` : null
+      if (!s || s.scenario === 'expired') return null
+      return devBearer ?? `mock-token:${s.scenario}`
     },
     async getEmail() {
       return read()?.email ?? null
@@ -119,7 +125,9 @@ export function createMockProvider(): AuthProvider & { confirmEmail(email: strin
       listeners.add(cb)
       return () => listeners.delete(cb)
     },
-    async mockMe(): Promise<Me> {
+  }
+  if (!devBearer) {
+    base.mockMe = async (): Promise<Me> => {
       await new Promise((r) => setTimeout(r, 200))
       const s = read()
       if (!s) fail(meExpired as Fixture)
@@ -137,6 +145,7 @@ export function createMockProvider(): AuthProvider & { confirmEmail(email: strin
         default:
           return { ...(meActive.response.body as Me), role: s.scenario as Role, display_name: displayNameFor(s.email) }
       }
-    },
+    }
   }
+  return base
 }
