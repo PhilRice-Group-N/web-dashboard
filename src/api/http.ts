@@ -57,28 +57,46 @@ export const setUnauthorizedHandler = (fn: () => void) => {
   onUnauthorized = fn
 }
 
-export async function request<T>(path: string, init: RequestInit & { json?: unknown; auth?: boolean } = {}): Promise<T> {
-  const { json, auth = true, headers, ...rest } = init
+async function send(path: string, init: RequestInit & { auth?: boolean }): Promise<Response> {
+  const { auth = true, headers, ...rest } = init
   const h = new Headers(headers)
-  h.set('Accept', 'application/json')
-  if (json !== undefined) h.set('Content-Type', 'application/json')
   if (auth) {
     const token = await tokenProvider()
     if (token) h.set('Authorization', `Bearer ${token}`)
   }
 
-  let res: Response
   try {
-    res = await fetch(`${API_BASE}${path}`, { ...rest, headers: h, body: json !== undefined ? JSON.stringify(json) : rest.body })
+    return await fetch(`${API_BASE}${path}`, { ...rest, headers: h })
   } catch {
     throw new ApiError('Cannot reach the GrainVision server. Check your connection and try again.', 0, 'network_error')
   }
+}
 
+function throwHttpError(res: Response, body: unknown, path: string, auth: boolean): never {
   const requestId = res.headers.get('X-Request-ID') ?? undefined
-  const body: unknown = res.status === 204 ? null : await res.json().catch(() => null)
-  if (res.ok) return body as T
   // /v1/auth/me handles its own 401 (refresh, then sign out); anything else re-runs that check.
   if (res.status === 401 && auth && path !== '/v1/auth/me') onUnauthorized()
   if (isEnvelope(body)) throw new ApiError(body.message, res.status, body.error, body.request_id ?? requestId, body.details ?? {})
   throw new ApiError(`Request failed (${res.status}).`, res.status, `http_${res.status}`, requestId)
+}
+
+export async function request<T>(path: string, init: RequestInit & { json?: unknown; auth?: boolean } = {}): Promise<T> {
+  const { json, auth = true, headers, ...rest } = init
+  const h = new Headers(headers)
+  h.set('Accept', 'application/json')
+  if (json !== undefined) h.set('Content-Type', 'application/json')
+
+  const res = await send(path, { ...rest, auth, headers: h, body: json !== undefined ? JSON.stringify(json) : rest.body })
+  const body: unknown = res.status === 204 ? null : await res.json().catch(() => null)
+  if (res.ok) return body as T
+  throwHttpError(res, body, path, auth)
+}
+
+/** Downloads a binary asset or file export with the bearer token and the same ApiError handling as `request()`. */
+export async function requestBlob(path: string, init: RequestInit & { auth?: boolean } = {}): Promise<Blob> {
+  const { auth = true } = init
+  const res = await send(path, init)
+  if (res.ok) return res.blob()
+  const body: unknown = await res.json().catch(() => null)
+  throwHttpError(res, body, path, auth)
 }
