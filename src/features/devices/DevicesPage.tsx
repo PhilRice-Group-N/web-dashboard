@@ -4,8 +4,10 @@ import { useQuery } from '@tanstack/react-query'
 import { Dialog } from 'radix-ui'
 import { ArrowLeft, Maximize2, Search, X } from 'lucide-react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
-import { listDeviceScans, listDevices, listScans } from '@/api'
+import { USE_MOCKS, listDeviceScans, listDevices, listScans } from '@/api'
+import { HAL_MODE_LABEL, ONLINE_WINDOW_MS, type HalMode } from '@/api/devices'
 import type { Device, DeviceStatus } from '@/api/types'
+import { useCurrentUser } from '@/auth/session'
 import { REGIONS } from '@/mocks/seed'
 import { PageBody, Topbar } from '@/components/layout/AppShell'
 import { ChalkPct, GradeBadge } from '@/components/grade'
@@ -16,14 +18,26 @@ import { cn, fmtDate, fmtFull, timeAgo } from '@/lib/utils'
 import { chartTooltip } from '@/features/analytics/chartTheme'
 import { cultivarLabel } from '@/lib/cultivar'
 import { RegionMap, STATUS_COLOR } from './RegionMap'
+import { DeviceCredentials, RegisterDeviceButton, RetireDeviceButton } from './DeviceAdmin'
 
 /** Geist for KPI figures — tabular digits so counts don't shift width as they update. */
 /** CPU temperature at which the device is flagged (the Pi 5 throttles at 85 °C). */
 const TEMP_WARN = 70
 const GEIST = 'font-geist font-semibold tracking-tight tabular-nums'
 
-const STATUS_TONE: Record<DeviceStatus, 'green' | 'gold' | 'red'> = { active: 'green', maintenance: 'gold', offline: 'red' }
-const STATUS_LABEL: Record<DeviceStatus, string> = { active: 'Active', maintenance: 'Maintenance', offline: 'Offline' }
+const STATUS_TONE: Record<DeviceStatus, 'green' | 'red' | 'neutral'> = { active: 'green', offline: 'red', retired: 'neutral' }
+const STATUS_LABEL: Record<DeviceStatus, string> = { active: 'Online', offline: 'Offline', retired: 'Retired' }
+const STATUSES: DeviceStatus[] = ['active', 'offline', 'retired']
+
+/**
+ * Live mode reads /v1/devices, which has no region or telemetry (api-server#70): the region map, region filter
+ * and CPU/temperature are demo only.
+ */
+const LIVE = !USE_MOCKS
+const ONLINE_MINUTES = ONLINE_WINDOW_MS / 60_000
+
+const halLabel = (m: string | null) => (m ? (HAL_MODE_LABEL[m as HalMode] ?? m) : '—')
+const lastSeenLabel = (iso: string | null) => (iso ? timeAgo(iso) : 'Never')
 
 export default function DevicesPage() {
   const { device: selectedId } = useSearch({ from: '/app/devices' })
@@ -32,6 +46,7 @@ export default function DevicesPage() {
   const [region, setRegion] = useState<string | 'all'>('all')
   const [q, setQ] = useState('')
   const [mapOpen, setMapOpen] = useState(false)
+  const isAdmin = useCurrentUser()?.role === 'admin'
 
   const { data: devices, isLoading, error, refetch } = useQuery({ queryKey: ['devices'], queryFn: listDevices, refetchInterval: 30_000 })
   const { data: allScans } = useQuery({ queryKey: ['scans', 'devices-page'], queryFn: () => listScans({ tab: 'all', search: '', deviceId: 'all', chalk: 'all', region: 'all' }) })
@@ -48,81 +63,99 @@ export default function DevicesPage() {
   const selected = devices?.find((d) => d.id === selectedId)
   const select = (id?: string) => navigate({ search: { device: id }, resetScroll: false })
 
-  const active = devices?.filter((d) => d.status === 'active').length ?? 0
+  const count = (st: DeviceStatus) => devices?.filter((d) => d.status === st).length ?? 0
+  const active = count('active')
+  const retired = count('retired')
+  /** Devices that can still sign in. */
+  const fleet = devices && devices.length - retired
   const reporting = devices?.filter((d) => d.telemetry) ?? []
   const hottest = reporting.length ? Math.max(...reporting.map((d) => d.telemetry!.temp)) : null
-  const regionsUsed = new Set(devices?.map((d) => d.region)).size
+  const regions = [...new Set(devices?.flatMap((d) => (d.region ? [d.region] : [])))]
 
   return (
     <>
-      <Topbar title="Devices" subtitle="Where each device is, how it is running and what it scanned." />
+      <Topbar
+        title="Devices"
+        subtitle={LIVE ? 'Capture devices registered on the server and when each was last seen.' : 'Where each device is, how it is running and what it scanned.'}
+      />
       <PageBody>
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-          <Kpi label="Total devices" valueClassName={GEIST} value={devices?.length ?? '–'} hint={devices && `Across ${new Set(devices.map((d) => d.region)).size} regions`} />
           <Kpi
-            label="Active devices"
+            label="Total devices"
             valueClassName={GEIST}
-            value={active}
-            hint={devices && (devices.length === active ? 'All active' : `${devices.length - active} not active`)}
+            value={fleet ?? '–'}
+            hint={devices && (LIVE ? (retired ? `Plus ${retired} retired` : 'None retired') : `Across ${regions.length} regions`)}
           />
-          <Kpi label="Scans today" valueClassName={GEIST} value={scansToday} hint="Across every device" />
-          <Kpi
-            label="Hottest device"
-            valueClassName={GEIST}
-            value={hottest != null ? `${hottest}°C` : '—'}
-            hint={
-              hottest == null
-                ? 'No device is reporting health'
-                : hottest >= TEMP_WARN
-                  ? `At or above ${TEMP_WARN}°C. Check the cooling.`
-                  : `Below ${TEMP_WARN}°C. The Pi 5 throttles at 85°C.`
-            }
-          />
+          <Kpi label="Online devices" valueClassName={GEIST} value={active} hint={fleet != null && (fleet === active ? 'All online' : `${fleet - active} offline`)} />
+          {LIVE ? (
+            <>
+              <Kpi label="Offline devices" valueClassName={GEIST} value={count('offline')} hint={`Not seen in the last ${ONLINE_MINUTES} minutes`} />
+              <Kpi label="Retired devices" valueClassName={GEIST} value={retired} hint="Can no longer sign in" />
+            </>
+          ) : (
+            <>
+              <Kpi label="Scans today" valueClassName={GEIST} value={scansToday} hint="Across every device" />
+              <Kpi
+                label="Hottest device"
+                valueClassName={GEIST}
+                value={hottest != null ? `${hottest}°C` : '—'}
+                hint={
+                  hottest == null
+                    ? 'No device is reporting health'
+                    : hottest >= TEMP_WARN
+                      ? `At or above ${TEMP_WARN}°C. Check the cooling.`
+                      : `Below ${TEMP_WARN}°C. The Pi 5 throttles at 85°C.`
+                }
+              />
+            </>
+          )}
         </div>
 
-        <div className="grid gap-4 xl:grid-cols-[1fr_1.05fr] [&>*]:min-w-0">
-          <Card>
-            <CardHeader title="Region map" subtitle="Devices by region with status pins. Click the map to expand it." actions={<MapLegend />} />
-            <button
-              type="button"
-              onClick={() => setMapOpen(true)}
-              className="group relative mx-4 mb-3 block w-[calc(100%-2rem)] cursor-zoom-in overflow-hidden rounded-lg bg-surface-2 text-left ring-primary/30 transition-shadow hover:ring-2"
-              aria-label="Expand region map"
-            >
-              <div className="h-[280px] p-3 transition-transform duration-300 ease-out group-hover:scale-[1.02] sm:h-[340px]">
-                {devices && <RegionMap devices={devices} selectedRegion={region} interactive={false} />}
+        <div className={cn('grid gap-4 [&>*]:min-w-0', !LIVE && 'xl:grid-cols-[1fr_1.05fr]')}>
+          {!LIVE && (
+            <Card>
+              <CardHeader title="Region map" subtitle="Devices by region with status pins. Click the map to expand it." actions={<MapLegend />} />
+              <button
+                type="button"
+                onClick={() => setMapOpen(true)}
+                className="group relative mx-4 mb-3 block w-[calc(100%-2rem)] cursor-zoom-in overflow-hidden rounded-lg bg-surface-2 text-left ring-primary/30 transition-shadow hover:ring-2"
+                aria-label="Expand region map"
+              >
+                <div className="h-[280px] p-3 transition-transform duration-300 ease-out group-hover:scale-[1.02] sm:h-[340px]">
+                  {devices && <RegionMap devices={devices} selectedRegion={region} interactive={false} />}
+                </div>
+                <span className="absolute right-3 bottom-3 flex items-center gap-1.5 rounded-full border border-border bg-surface/95 px-3 py-1.5 text-[11px] font-medium shadow-sm">
+                  <Maximize2 className="size-3.5" /> Expand map
+                </span>
+              </button>
+              <div className="flex flex-wrap gap-1.5 px-4 pb-4">
+                {[
+                  `${fleet ?? 0} devices`,
+                  `${regions.length} regions`,
+                  `${active} online`,
+                  `${count('offline')} offline`,
+                  ...(retired ? [`${retired} retired`] : []),
+                  `${scansToday} scans today`,
+                ].map((t) => (
+                  <Badge key={t} tone="outline">
+                    {t}
+                  </Badge>
+                ))}
               </div>
-              <span className="absolute right-3 bottom-3 flex items-center gap-1.5 rounded-full border border-border bg-surface/95 px-3 py-1.5 text-[11px] font-medium shadow-sm">
-                <Maximize2 className="size-3.5" /> Expand map
-              </span>
-            </button>
-            <div className="flex flex-wrap gap-1.5 px-4 pb-4">
-              {[
-                `${devices?.length ?? 0} devices`,
-                `${regionsUsed} regions`,
-                `${active} active`,
-                `${devices?.filter((d) => d.status === 'offline').length ?? 0} offline`,
-                `${devices?.filter((d) => d.status === 'maintenance').length ?? 0} maintenance`,
-                `${scansToday} scans today`,
-              ].map((t) => (
-                <Badge key={t} tone="outline">
-                  {t}
-                </Badge>
-              ))}
-            </div>
-          </Card>
+            </Card>
+          )}
 
           <div className="space-y-4">
             <Card>
               <CardHeader
                 title="Filters"
-                subtitle="Narrow the fleet by region, name or status."
+                subtitle={LIVE ? 'Narrow the fleet by name or status.' : 'Narrow the fleet by region, name or status.'}
                 actions={
                   <>
                     <Chip active={status === 'all'} onClick={() => setStatus('all')}>
                       All
                     </Chip>
-                    {(['active', 'maintenance', 'offline'] as const).map((s) => (
+                    {STATUSES.map((s) => (
                       <Chip key={s} active={status === s} onClick={() => setStatus(s)}>
                         {STATUS_LABEL[s]}
                       </Chip>
@@ -131,20 +164,22 @@ export default function DevicesPage() {
                 }
               />
               <div className="space-y-3 px-4 pb-4 sm:px-5">
-                <div className="grid gap-2 sm:grid-cols-[1fr_180px]">
+                <div className={cn('grid gap-2', !LIVE && 'sm:grid-cols-[1fr_180px]')}>
                   <div className="relative">
                     <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted" />
                     <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search devices…" className="h-9 pl-9 text-xs" aria-label="Search devices" />
                   </div>
-                  <Select value={region} onChange={(e) => setRegion(e.target.value)} className="[&_select]:h-9 [&_select]:text-xs" aria-label="Region">
-                    <option value="all">All regions</option>
-                    {REGIONS.map((r) => (
-                      <option key={r}>{r}</option>
-                    ))}
-                  </Select>
+                  {!LIVE && (
+                    <Select value={region} onChange={(e) => setRegion(e.target.value)} className="[&_select]:h-9 [&_select]:text-xs" aria-label="Region">
+                      <option value="all">All regions</option>
+                      {REGIONS.map((r) => (
+                        <option key={r}>{r}</option>
+                      ))}
+                    </Select>
+                  )}
                 </div>
                 <div className="scrollbar-none flex gap-1.5 overflow-x-auto">
-                  {[...new Set(devices?.map((d) => d.region))].map((r) => (
+                  {regions.map((r) => (
                     <Chip key={r} active={region === r} onClick={() => setRegion(region === r ? 'all' : r)}>
                       {r}
                     </Chip>
@@ -159,11 +194,28 @@ export default function DevicesPage() {
             </Card>
 
             <Card>
-              <CardHeader title="Device cards" subtitle="Status, last sync and health reported by each device" actions={<Badge tone="outline">{filtered.length} devices</Badge>} />
-              <div className="grid gap-3 px-4 pb-4 sm:grid-cols-2 sm:px-5">
+              <CardHeader
+                title="Device cards"
+                subtitle={LIVE ? `Online means the server saw the device in the last ${ONLINE_MINUTES} minutes.` : 'Status, last sync and health reported by each device'}
+                actions={
+                  <>
+                    <Badge tone="outline">{filtered.length} devices</Badge>
+                    {isAdmin && <RegisterDeviceButton />}
+                  </>
+                }
+              />
+              <div className={cn('grid gap-3 px-4 pb-4 sm:grid-cols-2 sm:px-5', LIVE && 'xl:grid-cols-3')}>
                 {isLoading && Array.from({ length: 2 }, (_, i) => <Skeleton key={i} className="h-40" />)}
-                {error && !devices && <QueryError className="sm:col-span-2" error={error} what="devices" onRetry={() => refetch()} />}
-                {!isLoading && !error && !filtered.length && <EmptyState className="sm:col-span-2" title="No devices match" body="Clear the filters to see the whole fleet." />}
+                {error && !devices && <QueryError className="sm:col-span-2 xl:col-span-full" error={error} what="devices" onRetry={() => refetch()} />}
+                {!isLoading && !error && !filtered.length && (
+                  <EmptyState
+                    className="sm:col-span-2 xl:col-span-full"
+                    title={devices?.length ? 'No devices match' : 'No devices registered'}
+                    body={
+                      devices?.length ? 'Clear the filters to see the whole fleet.' : isAdmin ? 'Register a device to add it to the fleet.' : 'An admin registers capture devices.'
+                    }
+                  />
+                )}
                 {filtered.map((d) => (
                   <DeviceCard key={d.id} device={d} selected={d.id === selectedId} onClick={() => select(d.id)} />
                 ))}
@@ -173,12 +225,14 @@ export default function DevicesPage() {
         </div>
 
         {selected ? (
-          <DeviceDetail device={selected} onBack={() => select(undefined)} />
+          <DeviceDetail device={selected} isAdmin={isAdmin} onBack={() => select(undefined)} />
         ) : (
           <EmptyState title="Select a device" body="Choose a device card or chip above to see its health and recent results." />
         )}
       </PageBody>
-      <MapExpanded open={mapOpen} onOpenChange={setMapOpen} devices={devices ?? []} region={region} onRegion={setRegion} onDevice={(id) => (select(id), setMapOpen(false))} />
+      {!LIVE && (
+        <MapExpanded open={mapOpen} onOpenChange={setMapOpen} devices={devices ?? []} region={region} onRegion={setRegion} onDevice={(id) => (select(id), setMapOpen(false))} />
+      )}
     </>
   )
 }
@@ -186,7 +240,7 @@ export default function DevicesPage() {
 function MapLegend() {
   return (
     <div className="flex gap-3 text-[11px] text-fg-muted">
-      {(['active', 'maintenance', 'offline'] as const).map((s) => (
+      {(['active', 'offline'] as const).map((s) => (
         <span key={s} className="flex items-center gap-1">
           <span className="size-2 rounded-full" style={{ background: STATUS_COLOR[s] }} />
           {STATUS_LABEL[s]}
@@ -292,7 +346,11 @@ function DeviceCard({ device, selected, onClick }: { device: Device; selected: b
     <button
       type="button"
       onClick={onClick}
-      className={cn('rounded-lg border bg-surface p-3.5 text-left transition-colors hover:bg-surface-2', selected ? 'border-primary ring-2 ring-primary/20' : 'border-border')}
+      className={cn(
+        'rounded-lg border bg-surface p-3.5 text-left transition-colors hover:bg-surface-2',
+        selected ? 'border-primary ring-2 ring-primary/20' : 'border-border',
+        device.status === 'retired' && !selected && 'opacity-70',
+      )}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -302,14 +360,18 @@ function DeviceCard({ device, selected, onClick }: { device: Device; selected: b
         <Badge tone={STATUS_TONE[device.status]}>{STATUS_LABEL[device.status]}</Badge>
       </div>
       <div className="mt-2.5 flex flex-wrap gap-1.5">
-        <Badge tone="neutral">{device.region}</Badge>
+        {device.region && <Badge tone="neutral">{device.region}</Badge>}
+        {LIVE && <Badge tone="neutral">{halLabel(device.halMode)}</Badge>}
       </div>
-      <div className="mt-3 grid grid-cols-3 gap-1.5">
-        {[
-          ['CPU', t ? `${t.cpu}%` : '—'],
-          ['Temp', t ? `${t.temp}°C` : '—'],
-          ['Last sync', timeAgo(device.lastSeen)],
-        ].map(([k, v]) => (
+      <div className={cn('mt-3 grid gap-1.5', LIVE ? 'grid-cols-2' : 'grid-cols-3')}>
+        {(LIVE
+          ? [['Profile', device.hardwareProfile ?? '—'], device.retiredAt ? ['Retired', timeAgo(device.retiredAt)] : ['Last seen', lastSeenLabel(device.lastSeen)]]
+          : [
+              ['CPU', t ? `${t.cpu}%` : '—'],
+              ['Temp', t ? `${t.temp}°C` : '—'],
+              ['Last sync', lastSeenLabel(device.lastSeen)],
+            ]
+        ).map(([k, v]) => (
           <div key={k} className="rounded-md bg-surface-2 px-2 py-1.5">
             <div className="truncate text-[9px] text-fg-muted">{k}</div>
             <div className={cn('truncate text-xs font-semibold', k === 'Temp' && t && t.temp >= TEMP_WARN && 'text-danger')}>{v}</div>
@@ -341,7 +403,7 @@ function Ring({ label, value, unit = '%', max = 100 }: { label: string; value: n
   )
 }
 
-function DeviceDetail({ device, onBack }: { device: Device; onBack: () => void }) {
+function DeviceDetail({ device, isAdmin, onBack }: { device: Device; isAdmin: boolean; onBack: () => void }) {
   const {
     data: scans,
     isLoading: scansLoading,
@@ -366,6 +428,7 @@ function DeviceDetail({ device, onBack }: { device: Device; onBack: () => void }
           <Button variant="outline" size="sm" onClick={onBack}>
             <ArrowLeft /> Back to fleet
           </Button>
+          {isAdmin && device.status !== 'retired' && <RetireDeviceButton device={device} />}
           <Badge tone={STATUS_TONE[device.status]}>{STATUS_LABEL[device.status]}</Badge>
         </div>
       </div>
@@ -373,9 +436,9 @@ function DeviceDetail({ device, onBack }: { device: Device; onBack: () => void }
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
           ['Device ID', device.id],
-          ['Region', device.region],
-          ['Last sync', `${timeAgo(device.lastSeen)}, ${fmtFull(device.lastSeen)}`],
-          ['Registered', fmtDate(device.registeredAt)],
+          LIVE ? ['Hardware', `${halLabel(device.halMode)} · ${device.hardwareProfile ?? '—'}`] : ['Region', device.region ?? '—'],
+          [LIVE ? 'Last seen' : 'Last sync', device.lastSeen ? `${timeAgo(device.lastSeen)}, ${fmtFull(device.lastSeen)}` : 'Never'],
+          device.retiredAt ? ['Retired', fmtFull(device.retiredAt)] : ['Registered', device.registeredAt ? fmtDate(device.registeredAt) : '—'],
         ].map(([k, v]) => (
           <div key={k} className="rounded-lg bg-surface-2 p-3">
             <div className="eyebrow">{k}</div>
@@ -385,22 +448,48 @@ function DeviceDetail({ device, onBack }: { device: Device; onBack: () => void }
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_300px]">
-        <div className="rounded-lg bg-surface-2 p-4">
-          <div className="text-sm font-semibold">Health{!t && <span className="ml-2 font-normal text-fg-muted">Not reported since the device went offline.</span>}</div>
-          <div className="mt-4 flex flex-wrap items-center gap-6">
-            <Ring label="CPU" value={t?.cpu ?? null} />
-            <Ring label="Temp" value={t?.temp ?? null} unit="°C" max={85} />
-            <div className="min-w-40 flex-1 space-y-2 text-xs">
-              <div className="rounded-md bg-surface p-3">
-                <div className="text-fg-muted">Avg chalky (recent {graded.length} runs)</div>
-                <div className="mt-0.5 text-lg">{avgChalky != null ? <ChalkPct pct={avgChalky} /> : '—'}</div>
+        {LIVE ? (
+          <div className="rounded-lg bg-surface-2 p-4">
+            <div className="text-sm font-semibold">Health</div>
+            <p className="mt-2 text-xs text-fg-muted">
+              The server does not report CPU load or temperature yet, only when it last saw the device. A device is online when it was seen in the last {ONLINE_MINUTES} minutes.
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+              {[
+                ['CPU', '—'],
+                ['Temp', '—'],
+              ].map(([k, v]) => (
+                <div key={k} className="rounded-md bg-surface px-3 py-2">
+                  <div className="text-[10px] text-fg-muted">{k}</div>
+                  <div className="font-semibold">{v}</div>
+                </div>
+              ))}
+            </div>
+            <div className="mt-2 rounded-md bg-surface p-3 text-xs">
+              <div className="flex items-center gap-2 text-fg-muted">
+                Avg chalky (recent {graded.length} runs) <DemoBadge />
               </div>
-              <p className="text-[11px] text-fg-muted">Health is sent with the device heartbeat. The ring turns gold at 65% and red at 85% of its range.</p>
+              <div className="mt-0.5 text-lg">{avgChalky != null ? <ChalkPct pct={avgChalky} /> : '—'}</div>
             </div>
           </div>
-        </div>
+        ) : (
+          <div className="rounded-lg bg-surface-2 p-4">
+            <div className="text-sm font-semibold">Health{!t && <span className="ml-2 font-normal text-fg-muted">Not reported since the device went offline.</span>}</div>
+            <div className="mt-4 flex flex-wrap items-center gap-6">
+              <Ring label="CPU" value={t?.cpu ?? null} />
+              <Ring label="Temp" value={t?.temp ?? null} unit="°C" max={85} />
+              <div className="min-w-40 flex-1 space-y-2 text-xs">
+                <div className="rounded-md bg-surface p-3">
+                  <div className="text-fg-muted">Avg chalky (recent {graded.length} runs)</div>
+                  <div className="mt-0.5 text-lg">{avgChalky != null ? <ChalkPct pct={avgChalky} /> : '—'}</div>
+                </div>
+                <p className="text-[11px] text-fg-muted">Health is sent with the device heartbeat. The ring turns gold at 65% and red at 85% of its range.</p>
+              </div>
+            </div>
+          </div>
+        )}
         <div className="rounded-lg bg-surface-2 p-4">
-          <div className="text-sm font-semibold">Estimated grade distribution</div>
+          <div className="flex items-center gap-2 text-sm font-semibold">Estimated grade distribution {LIVE && <DemoBadge />}</div>
           <div className="relative mx-auto h-40 w-40">
             <ResponsiveContainer>
               <PieChart>
@@ -433,7 +522,8 @@ function DeviceDetail({ device, onBack }: { device: Device; onBack: () => void }
 
       <div className="mt-4">
         <div className="rounded-lg bg-surface-2 p-4">
-          <div className="mb-3 text-sm font-semibold">Recent scans</div>
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-sm font-semibold">Recent scans {LIVE && <DemoBadge />}</div>
+          {LIVE && <p className="-mt-2 mb-3 text-[11px] text-fg-muted">Demo data: runs can’t be filtered by device on the server yet.</p>}
           {scansLoading ? (
             <Skeleton className="h-32" />
           ) : scansError && !scans ? (
@@ -474,6 +564,21 @@ function DeviceDetail({ device, onBack }: { device: Device; onBack: () => void }
           )}
         </div>
       </div>
+
+      {isAdmin && (
+        <div className="mt-4">
+          <DeviceCredentials deviceId={device.id} />
+        </div>
+      )}
     </Card>
+  )
+}
+
+/** Marks per-device scan figures that are still demo data in live mode (api-server#77). */
+function DemoBadge() {
+  return (
+    <Badge tone="gold" title="Runs can’t be filtered by device on the server yet, so this is demo data.">
+      Demo data
+    </Badge>
   )
 }

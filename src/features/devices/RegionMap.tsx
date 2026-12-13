@@ -5,8 +5,8 @@ import { PH_REGIONS } from './phRegions'
 
 export const STATUS_COLOR: Record<DeviceStatus, string> = {
   active: 'var(--primary)',
-  maintenance: 'var(--gold)',
   offline: 'var(--danger)',
+  retired: 'var(--fg-muted)',
 }
 
 /** Bounding box (in the generated map's coordinate space) of the regions we deploy to. */
@@ -47,7 +47,7 @@ export function RegionMap({
   className?: string
 }) {
   const byRegion = new Map<string, Device[]>()
-  for (const d of devices) byRegion.set(d.region, [...(byRegion.get(d.region) ?? []), d])
+  for (const d of devices) if (d.region) byRegion.set(d.region, [...(byRegion.get(d.region) ?? []), d])
   // Labels/pins are authored for a 400-unit-wide map; scale them to the viewBox. The whole-country view is
   // shown small, so labels get an extra boost to stay readable.
   const k = (FOCUS.w / 400) * 1.9
@@ -87,7 +87,7 @@ export function RegionMap({
       })}
       {PH_REGIONS.filter((r) => byRegion.has(r.name)).map((r) => {
         const ds = byRegion.get(r.name)!
-        const status: DeviceStatus = ds.some((d) => d.status === 'active') ? 'active' : ds.some((d) => d.status === 'maintenance') ? 'maintenance' : 'offline'
+        const status: DeviceStatus = ds.some((d) => d.status === 'active') ? 'active' : ds.some((d) => d.status === 'offline') ? 'offline' : 'retired'
         const label = `${r.name} (${ds.length})`
         const right = r.cx < FOCUS.x + FOCUS.w / 2
         const w = (label.length * 5.4 + 22) * k

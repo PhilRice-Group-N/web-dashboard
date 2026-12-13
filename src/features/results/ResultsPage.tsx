@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Calendar, ChevronLeft, ChevronRight, Cpu, Download, Layers, Search, Sprout } from 'lucide-react'
-import { HIGH_CHALK_PCT, REPLAY_DEVICE_ID, getResultsSummary, listDevices, listScans } from '@/api'
+import { HIGH_CHALK_PCT, REPLAY_DEVICE_ID, getResultsSummary, listDemoDevices, listScans } from '@/api'
 import { listAllCultivars } from '@/api/capture'
 import type { ResultsQuery, Scan, ScanStatus } from '@/api/types'
 import { PageBody, Topbar } from '@/components/layout/AppShell'
@@ -38,7 +38,7 @@ export default function ResultsPage() {
   const currentPage = Math.min(page, pageCount)
   const rows = scans?.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE) ?? []
   const { data: summary } = useQuery({ queryKey: ['results-summary', region], queryFn: () => getResultsSummary(region) })
-  const { data: devices } = useQuery({ queryKey: ['devices'], queryFn: listDevices })
+  const { data: devices } = useQuery({ queryKey: ['devices', 'demo'], queryFn: listDemoDevices })
   const { data: cultivars } = useQuery({ queryKey: ['cultivars'], queryFn: listAllCultivars })
   const deviceName = useMemo(() => Object.fromEntries((devices ?? []).map((d) => [d.id, d.name])), [devices])
 

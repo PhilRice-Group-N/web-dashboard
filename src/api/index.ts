@@ -108,11 +108,22 @@ export async function getScan(id: string): Promise<Scan> {
 
 // ---------- Devices ----------
 
-export async function listDevices() {
+/**
+ * Live-or-demo device list for the Devices page and the sidebar (query key `['devices']`). See ./devices.
+ */
+export { listDevices } from './devices'
+
+/**
+ * Demo devices for pages whose scans are still demo data (Results, Analytics, the landing page's LiveFleet),
+ * so their device names match their scans. Query key `['devices', 'demo']`. Switches to `listDevices` once those
+ * pages read real runs.
+ */
+export async function listDemoDevices() {
   await latency()
   return structuredClone(devices)
 }
 
+/** Demo only: runs cannot be filtered by device yet (api-server#77). */
 export async function listDeviceScans(deviceId: string) {
   await latency()
   return scans.filter((s) => s.deviceId === deviceId).slice(0, 8)

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { listDevices, listScans } from '@/api'
+import { listDemoDevices, listScans } from '@/api'
 import { ChalkPct, GradeBadge } from '@/components/grade'
 import { Badge, Card } from '@/components/ui/primitives'
 import { RegionMap, STATUS_COLOR } from '@/features/devices/RegionMap'
@@ -15,7 +15,7 @@ import { Section, SectionHead } from '../PublicLayout'
 export default function LiveFleet() {
   const reduce = useReducedMotion()
   const [ref, inView] = useInView<HTMLDivElement>(0.3)
-  const { data: devices = [] } = useQuery({ queryKey: ['devices'], queryFn: listDevices, refetchInterval: 15_000 })
+  const { data: devices = [] } = useQuery({ queryKey: ['devices', 'demo'], queryFn: listDemoDevices, refetchInterval: 15_000 })
   const { data: scans = [] } = useQuery({
     queryKey: ['scans', 'landing-feed'],
     queryFn: () => listScans({ tab: 'all', search: '', deviceId: 'all', chalk: 'all', region: 'all' }),

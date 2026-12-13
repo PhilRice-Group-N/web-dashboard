@@ -57,8 +57,9 @@ const app = createRoute({
     if (s.status !== 'active') throw redirect({ to: '/account' })
     return { user: s.user }
   },
-  // Sidebar fleet status. Evaluators are blinded from devices, so don't fetch for them.
-  loader: ({ context }) => (canAccess(context.user.role, '/devices') ? q.ensureQueryData(devicesQuery) : undefined),
+  // Sidebar fleet status. Evaluators are blinded from devices, so don't fetch for them. A failed device list
+  // must not block every page: the Devices page shows its own error.
+  loader: ({ context }) => (canAccess(context.user.role, '/devices') ? q.ensureQueryData(devicesQuery).catch(() => undefined) : undefined),
   // Signed-in shell (sidebar, menus) loads on demand, so public pages don't download it.
   component: lazyRouteComponent(() => import('@/components/layout/AppShell'), 'AppShell'),
 })
@@ -104,7 +105,11 @@ export const devicesRoute = createRoute({
   path: '/devices',
   beforeLoad: allow('/devices'),
   validateSearch: (s: Record<string, unknown>): { device?: string } => (typeof s.device === 'string' ? { device: s.device } : {}),
-  loader: () => q.ensureQueryData({ queryKey: ['scans', 'devices-page'], queryFn: () => listScans({ tab: 'all', search: '', deviceId: 'all', chalk: 'all', region: 'all' }) }),
+  loader: () =>
+    Promise.all([
+      q.ensureQueryData(devicesQuery).catch(() => undefined),
+      q.ensureQueryData({ queryKey: ['scans', 'devices-page'], queryFn: () => listScans({ tab: 'all', search: '', deviceId: 'all', chalk: 'all', region: 'all' }) }),
+    ]),
   component: lazyRouteComponent(() => import('@/features/devices/DevicesPage')),
 })
 const analytics = createRoute({

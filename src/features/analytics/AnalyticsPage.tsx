@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { DropdownMenu } from 'radix-ui'
 import { ChevronDown, Download, Filter, Pencil, Plus, Save, Trash2 } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { METRICS, getAnalytics, getMetricSeries, listDevices } from '@/api'
+import { METRICS, getAnalytics, getMetricSeries, listDemoDevices } from '@/api'
 import type { AnalyticsFilters } from '@/api/types'
 import { PageBody, Topbar } from '@/components/layout/AppShell'
 import { Button } from '@/components/ui/button'
@@ -30,7 +30,7 @@ export default function AnalyticsPage() {
   const { filters, charts, presets, applyPreset, savePreset, deletePreset } = useAnalytics()
   const f: AnalyticsFilters = { ...filters, region }
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['analytics', f], queryFn: () => getAnalytics(f), placeholderData: (p) => p })
-  const { data: devices } = useQuery({ queryKey: ['devices'], queryFn: listDevices })
+  const { data: devices } = useQuery({ queryKey: ['devices', 'demo'], queryFn: listDemoDevices })
 
   const [filterOpen, setFilterOpen] = useState(false)
   const [editing, setEditing] = useState<CustomChart | 'new' | null>(null)
