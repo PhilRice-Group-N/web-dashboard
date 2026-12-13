@@ -1,5 +1,6 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, redirect } from '@tanstack/react-router'
 import { getAnalytics, getResultsSummary, getScan, listDevices, listScans, listSuggestions } from '@/api'
+import { evaluatorAssignmentsQueryOptions } from '@/api/evaluation'
 import { getRunSweep } from '@/api/runs'
 import { NotFound } from '@/components/layout/NotFound'
 import { RouteError } from '@/components/layout/RouteError'
@@ -129,8 +130,15 @@ const testGrading = createRoute({
   beforeLoad: allow('/test-grading'),
   component: lazyRouteComponent(() => import('@/features/test-grading/TestGradingPage')),
 })
-/** Evaluator home. Blinded evaluation tasks arrive with api-server #22. */
-const tasks = createRoute({ getParentRoute: () => app, path: '/tasks', beforeLoad: allow('/tasks'), component: lazyRouteComponent(() => import('@/features/tasks/TasksPage')) })
+/** Evaluator home: blinded rating and adjudication assignments (api-server /v1/evaluator/*). */
+const tasks = createRoute({
+  getParentRoute: () => app,
+  path: '/tasks',
+  beforeLoad: allow('/tasks'),
+  // Don't block navigation on an assignments fetch error — TasksPage renders its own QueryError.
+  loader: () => q.ensureInfiniteQueryData(evaluatorAssignmentsQueryOptions()).catch(() => undefined),
+  component: lazyRouteComponent(() => import('@/features/tasks/TasksPage')),
+})
 /** Admin: pending sign-ups and user management (api-server /v1/pending-accounts, /v1/users). */
 const usersRoute = createRoute({
   getParentRoute: () => app,
