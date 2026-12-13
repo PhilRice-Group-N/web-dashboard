@@ -94,7 +94,7 @@ describe('toAppKernel', () => {
     expect(paddy.r_chalk).toBeNull()
   })
 
-  it('falls back cleanly when calibration is invalid or confidence is null', () => {
+  it('keeps null length_mm and width_mm when calibration is invalid and defaults null confidence to 0', () => {
     const uncalibrated: KernelRecord = {
       ...golden,
       calibration_valid: false,
@@ -104,8 +104,8 @@ describe('toAppKernel', () => {
       confidence_grain: null,
     }
     const kernel = toAppKernel(uncalibrated, { width_px: 64, height_px: 64 })
-    expect(kernel.length_mm).toBe(0)
-    expect(kernel.width_mm).toBe(0)
+    expect(kernel.length_mm).toBeNull()
+    expect(kernel.width_mm).toBeNull()
     expect(kernel.confidence).toBe(0)
     expect(wholeKernelLength([kernel])).toBe(0)
     expect(isBroken(kernel, 0)).toBe(false)

@@ -29,9 +29,8 @@ export interface PairDimensions {
  * Converts one canonical `KernelRecord` into the dashboard's `Kernel` model.
  *
  * Normalizes the half-open pixel bounding box `[x1, y1, x2, y2)` into `[0, 1]` using the image pair's
- * `width_px` and `height_px`. Preserves `r_chalk: null` on invalid or excluded kernels (never coerces
- * missing chalkiness to `0`). Uncalibrated `null` dimensions fall back to `0` until Phase 2 updates
- * ScanDetailPage to render nullable `length_mm`/`width_mm`.
+ * `width_px` and `height_px`. Preserves `null` for `r_chalk` on invalid or excluded kernels and for
+ * `length_mm`/`width_mm` when uncalibrated (never coerces missing measurements to `0`).
  */
 export function toAppKernel(record: KernelRecord, dims: PairDimensions): Kernel {
   const { width_px, height_px, pair = 0 } = dims
@@ -45,8 +44,8 @@ export function toAppKernel(record: KernelRecord, dims: PairDimensions): Kernel 
     cls: mapGrainClass(record.grain_class),
     confidence: record.confidence_grain ?? 0,
     r_chalk: record.measurement_validity === 'valid' ? record.r_chalk : null,
-    length_mm: record.length_mm ?? 0,
-    width_mm: record.width_mm ?? 0,
+    length_mm: record.length_mm,
+    width_mm: record.width_mm,
     x: x1 / width_px,
     y: y1 / height_px,
     w: (x2 - x1) / width_px,

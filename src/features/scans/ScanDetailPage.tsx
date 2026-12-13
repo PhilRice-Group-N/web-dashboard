@@ -370,7 +370,7 @@ function SizeDistribution({ kernels, whole }: { kernels: Kernel[]; whole: number
   const bins = useMemo(() => {
     const out = Array.from({ length: 10 }, (_, i) => ({ from: 1.4 + i * 0.6, bin: `${(1.4 + i * 0.6).toFixed(1)}`, count: 0 }))
     for (const k of kernels) {
-      if (k.cls === 'paddy' || k.cls === 'foreign') continue
+      if (k.cls === 'paddy' || k.cls === 'foreign' || k.length_mm == null) continue
       const i = Math.min(9, Math.max(0, Math.floor((k.length_mm - 1.4) / 0.6)))
       out[i]!.count++
     }
@@ -423,8 +423,8 @@ function KernelCard({ kernel: k, whole, onClose }: { kernel: Kernel; whole: numb
           ['Model class', k.cls === 'rice' ? 'rice (clear/chalky)' : k.cls],
           ['R_chalk', k.r_chalk != null ? k.r_chalk.toFixed(3) : '—'],
           ['Confidence', `${Math.round(k.confidence * 100)}%`],
-          ['Length', `${k.length_mm.toFixed(2)} mm`],
-          ['Width', `${k.width_mm.toFixed(2)} mm`],
+          ['Length', k.length_mm != null ? `${k.length_mm.toFixed(2)} mm` : '—'],
+          ['Width', k.width_mm != null ? `${k.width_mm.toFixed(2)} mm` : '—'],
           ['Image pair', `${k.pair + 1}`],
           ['Est. broken', isBroken(k, whole) ? 'yes' : 'no'],
         ].map(([dt, dd]) => (

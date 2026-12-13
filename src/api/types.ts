@@ -40,8 +40,9 @@ export interface Kernel {
   confidence: number
   /** chalky-mask ∩ grain-mask / grain-mask; null for non-rice objects */
   r_chalk: number | null
-  length_mm: number
-  width_mm: number
+  /** Measured kernel dimensions in mm; null when not measured (e.g. uncalibrated). */
+  length_mm: number | null
+  width_mm: number | null
   x: number
   y: number
   w: number

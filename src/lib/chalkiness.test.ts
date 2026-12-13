@@ -70,6 +70,15 @@ describe('broken estimate', () => {
     expect(isBroken(k({ length_mm: 4.7 }), whole)).toBe(false)
     expect(isBroken(k({ cls: 'foreign', length_mm: 2 }), whole)).toBe(false)
   })
+
+  it('leaves unmeasured (null length_mm) rice kernels out of wholeKernelLength and never marks them broken', () => {
+    const measured = [6, 6.2, 6.4, 6.6, 3].map((l) => k({ length_mm: l }))
+    const unmeasured = Array.from({ length: 10 }, () => k({ length_mm: null, width_mm: null }))
+
+    expect(wholeKernelLength(unmeasured)).toBe(0)
+    expect(wholeKernelLength([...measured, ...unmeasured])).toBe(wholeKernelLength(measured))
+    expect(isBroken(k({ length_mm: null }), 6.4)).toBe(false)
+  })
 })
 
 describe('estimated PNS grade', () => {
