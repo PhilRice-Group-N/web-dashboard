@@ -40,11 +40,7 @@ export function ScanPreview({ scan, onClose }: { scan: Scan | null; onClose: () 
       {scan && (
         <div className="space-y-5">
           {scan.live ? (
-            <div
-              key={scan.id}
-              className="rounded-lg bg-forest"
-              style={{ aspectRatio: `${scan.live.imageSize.width} / ${scan.live.imageSize.height}` }}
-            >
+            <div key={scan.id} className="rounded-lg bg-forest" style={{ aspectRatio: `${scan.live.imageSize.width} / ${scan.live.imageSize.height}` }}>
               <RealScanImage live={scan.live} kernels={scan.kernels} rgb={rgb} mode="chalky" wholeLength={whole} />
             </div>
           ) : (
@@ -171,23 +167,18 @@ export function LiveRunPreview({
     >
       {run && (
         <div className="space-y-5">
-          {eligible && (
-            scanLoading ? (
+          {eligible &&
+            (scanLoading ? (
               <Skeleton className="aspect-[4/3] w-full rounded-lg" />
             ) : scanError ? (
               <p className="rounded-lg bg-surface-2 p-3 text-xs text-fg-muted">{describeError(scanError, 'this scan').body}</p>
             ) : scan?.live ? (
-              <div
-                key={run.run_id}
-                className="rounded-lg bg-forest"
-                style={{ aspectRatio: `${scan.live.imageSize.width} / ${scan.live.imageSize.height}` }}
-              >
+              <div key={run.run_id} className="rounded-lg bg-forest" style={{ aspectRatio: `${scan.live.imageSize.width} / ${scan.live.imageSize.height}` }}>
                 <RealScanImage live={scan.live} kernels={scan.kernels} rgb={rgb} mode="chalky" wholeLength={whole} />
               </div>
             ) : scan ? (
               <p className="rounded-lg bg-surface-2 p-3 text-xs text-fg-muted">No captured image available for this run.</p>
-            ) : null
-          )}
+            ) : null)}
           {eligible ? (
             summaryLoading && !summary ? (
               <Skeleton className="h-16" />
