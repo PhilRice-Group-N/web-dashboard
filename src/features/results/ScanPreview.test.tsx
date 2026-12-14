@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -47,6 +48,7 @@ function makeRun(run_id: string): RunStatus {
   return {
     run_id,
     status: 'succeeded',
+    sealed: true,
     model_arm: 'arm_1',
     created_at: '2026-12-14T00:00:00Z',
   } as unknown as RunStatus
@@ -103,15 +105,29 @@ describe('ScanPreview & LiveRunPreview', () => {
     expect(wrapper?.style.aspectRatio).toBe('1600 / 900')
   })
 
-  it('rerendering with run B shows B asset and never A URL', async () => {
-    getRunAssetMock.mockResolvedValueOnce(new Blob(['a'])).mockResolvedValueOnce(new Blob(['b']))
+  it('rerendering with run B hides A URL on first commit and shows B URL after resolve', async () => {
+    let resolveB!: (b: Blob) => void
+    const bPromise = new Promise<Blob>((r) => {
+      resolveB = r
+    })
+    getRunAssetMock.mockResolvedValueOnce(new Blob(['a'])).mockReturnValueOnce(bPromise)
     await renderUi(<ScanPreview scan={makeScan('run-a', '/runs/run-a/rgb.png')} onClose={() => {}} />)
     expect(document.body.querySelector('img')?.getAttribute('src')).toBe('blob:mock-1')
 
-    await renderUi(<ScanPreview scan={makeScan('run-b', '/runs/run-b/rgb.png')} onClose={() => {}} />)
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={qc}>
+          <ScanPreview scan={makeScan('run-b', '/runs/run-b/rgb.png')} onClose={() => {}} />
+        </QueryClientProvider>,
+      )
+    })
+    expect(document.body.querySelector('img')).toBeNull()
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-1')
+
+    resolveB(new Blob(['b']))
+    await flush()
     expect(getRunAssetMock).toHaveBeenCalledWith('/runs/run-b/rgb.png', expect.any(AbortSignal))
     expect(document.body.querySelector('img')?.getAttribute('src')).toBe('blob:mock-2')
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-1')
   })
 
   it('shows fallback text and no img when getRunAsset rejects', async () => {
@@ -135,5 +151,13 @@ describe('ScanPreview & LiveRunPreview', () => {
 
     expect(getScanMock).toHaveBeenCalledWith('run-live')
     expect(document.body.querySelector('img')?.getAttribute('src')).toBe('blob:mock-1')
+  })
+
+  it('LiveRunPreview shows explicit unavailable text when live scan has no rgb asset', async () => {
+    getScanMock.mockResolvedValueOnce(makeScan('run-no-rgb', ''))
+    await renderUi(<LiveRunPreview run={makeRun('run-no-rgb')} onClose={() => {}} />)
+
+    expect(document.body.querySelector('img')).toBeNull()
+    expect(document.body.textContent).toContain('Captured RGB image unavailable for this run.')
   })
 })

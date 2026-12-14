@@ -17,10 +17,24 @@ import { cultivarLabel } from '@/lib/cultivar'
 import { describeError } from '@/lib/errors'
 import { fmtDateTime, shortId } from '@/lib/utils'
 
+function LivePreviewImage({ scan }: { scan: Scan }) {
+  const live = scan.live!
+  const rgb = useAuthImageUrl(live.assets.rgb)
+  const whole = wholeKernelLength(scan.kernels)
+
+  if (!live.assets.rgb) {
+    return <p className="rounded-lg bg-surface-2 p-3 text-xs text-fg-muted">Captured RGB image unavailable for this run.</p>
+  }
+
+  return (
+    <div className="rounded-lg bg-forest" style={{ aspectRatio: `${live.imageSize.width} / ${live.imageSize.height}` }}>
+      <RealScanImage live={live} kernels={scan.kernels} rgb={rgb} mode="chalky" wholeLength={whole} />
+    </div>
+  )
+}
+
 export function ScanPreview({ scan, onClose }: { scan: Scan | null; onClose: () => void }) {
   const device = scan && devices.find((d) => d.id === scan.deviceId)
-  const rgb = useAuthImageUrl(scan?.live?.assets.rgb)
-  const whole = scan ? wholeKernelLength(scan.kernels) : 0
   return (
     <Sheet
       open={!!scan}
@@ -40,9 +54,7 @@ export function ScanPreview({ scan, onClose }: { scan: Scan | null; onClose: () 
       {scan && (
         <div className="space-y-5">
           {scan.live ? (
-            <div key={scan.id} className="rounded-lg bg-forest" style={{ aspectRatio: `${scan.live.imageSize.width} / ${scan.live.imageSize.height}` }}>
-              <RealScanImage live={scan.live} kernels={scan.kernels} rgb={rgb} mode="chalky" wholeLength={whole} />
-            </div>
+            <LivePreviewImage key={scan.id} scan={scan} />
           ) : (
             <div>
               <div className="aspect-[4/3] overflow-hidden rounded-lg bg-forest">
@@ -146,8 +158,6 @@ export function LiveRunPreview({
     queryFn: () => getScan(run!.run_id),
     enabled: !!run && eligible,
   })
-  const rgb = useAuthImageUrl(scan?.live?.assets.rgb)
-  const whole = scan ? wholeKernelLength(scan.kernels) : 0
 
   return (
     <Sheet
@@ -173,11 +183,9 @@ export function LiveRunPreview({
             ) : scanError ? (
               <p className="rounded-lg bg-surface-2 p-3 text-xs text-fg-muted">{describeError(scanError, 'this scan').body}</p>
             ) : scan?.live ? (
-              <div key={run.run_id} className="rounded-lg bg-forest" style={{ aspectRatio: `${scan.live.imageSize.width} / ${scan.live.imageSize.height}` }}>
-                <RealScanImage live={scan.live} kernels={scan.kernels} rgb={rgb} mode="chalky" wholeLength={whole} />
-              </div>
+              <LivePreviewImage key={run.run_id} scan={scan} />
             ) : scan ? (
-              <p className="rounded-lg bg-surface-2 p-3 text-xs text-fg-muted">No captured image available for this run.</p>
+              <p className="rounded-lg bg-surface-2 p-3 text-xs text-fg-muted">Captured RGB image unavailable for this run.</p>
             ) : null)}
           {eligible ? (
             summaryLoading && !summary ? (
