@@ -1,21 +1,26 @@
 import { Link } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 import { ArrowRight } from 'lucide-react'
 import type { Scan } from '@/api/types'
-import { REPLAY_DEVICE_ID } from '@/api'
+import { getScan, REPLAY_DEVICE_ID } from '@/api'
 import { isRunSummaryEligible, mapModelArm, mapRunStatus, runFailureMessage, type RunStatus, type RunSummary } from '@/api/runs'
 import { devices } from '@/mocks/seed'
 import { GrainImage } from '@/components/GrainImage'
+import { RealScanImage, useAuthImageUrl } from '@/features/scans/RealScanImage'
 import { ChalkPct, GradeBadge, PendingGrade, StatusBadge } from '@/components/grade'
 import { Sheet } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { Progress, Skeleton } from '@/components/ui/primitives'
 import { FACTORS, FACTOR_LABEL, THRESHOLDS } from '@/lib/grading'
-import { CHALKY_THRESHOLD, MODEL_CONFIG } from '@/lib/chalkiness'
+import { CHALKY_THRESHOLD, MODEL_CONFIG, wholeKernelLength } from '@/lib/chalkiness'
 import { cultivarLabel } from '@/lib/cultivar'
+import { describeError } from '@/lib/errors'
 import { fmtDateTime, shortId } from '@/lib/utils'
 
 export function ScanPreview({ scan, onClose }: { scan: Scan | null; onClose: () => void }) {
   const device = scan && devices.find((d) => d.id === scan.deviceId)
+  const rgb = useAuthImageUrl(scan?.live?.assets.rgb)
+  const whole = scan ? wholeKernelLength(scan.kernels) : 0
   return (
     <Sheet
       open={!!scan}
@@ -34,9 +39,22 @@ export function ScanPreview({ scan, onClose }: { scan: Scan | null; onClose: () 
     >
       {scan && (
         <div className="space-y-5">
-          <div className="aspect-[4/3] overflow-hidden rounded-lg bg-forest">
-            <GrainImage kernels={scan.kernels.filter((k) => k.pair === 0)} seed={scan.seed} mode="chalky" />
-          </div>
+          {scan.live ? (
+            <div
+              key={scan.id}
+              className="rounded-lg bg-forest"
+              style={{ aspectRatio: `${scan.live.imageSize.width} / ${scan.live.imageSize.height}` }}
+            >
+              <RealScanImage live={scan.live} kernels={scan.kernels} rgb={rgb} mode="chalky" wholeLength={whole} />
+            </div>
+          ) : (
+            <div>
+              <div className="aspect-[4/3] overflow-hidden rounded-lg bg-forest">
+                <GrainImage kernels={scan.kernels.filter((k) => k.pair === 0)} seed={scan.seed} mode="chalky" />
+              </div>
+              <p className="mt-1.5 text-[11px] text-fg-muted">Simulated illustration — not a captured image</p>
+            </div>
+          )}
           {scan.chalk ? (
             <div>
               <div className="mb-1 text-xs text-fg-muted">Chalkiness at the {CHALKY_THRESHOLD.toFixed(2)} threshold</div>
@@ -123,6 +141,17 @@ export function LiveRunPreview({
   const status = run ? mapRunStatus(run) : 'pending'
   const eligible = run ? isRunSummaryEligible(run) : false
   const config = run ? mapModelArm(run.model_arm) : null
+  const {
+    data: scan,
+    isLoading: scanLoading,
+    error: scanError,
+  } = useQuery({
+    queryKey: ['scan', run?.run_id],
+    queryFn: () => getScan(run!.run_id),
+    enabled: !!run && eligible,
+  })
+  const rgb = useAuthImageUrl(scan?.live?.assets.rgb)
+  const whole = scan ? wholeKernelLength(scan.kernels) : 0
 
   return (
     <Sheet
@@ -142,6 +171,23 @@ export function LiveRunPreview({
     >
       {run && (
         <div className="space-y-5">
+          {eligible && (
+            scanLoading ? (
+              <Skeleton className="aspect-[4/3] w-full rounded-lg" />
+            ) : scanError ? (
+              <p className="rounded-lg bg-surface-2 p-3 text-xs text-fg-muted">{describeError(scanError, 'this scan').body}</p>
+            ) : scan?.live ? (
+              <div
+                key={run.run_id}
+                className="rounded-lg bg-forest"
+                style={{ aspectRatio: `${scan.live.imageSize.width} / ${scan.live.imageSize.height}` }}
+              >
+                <RealScanImage live={scan.live} kernels={scan.kernels} rgb={rgb} mode="chalky" wholeLength={whole} />
+              </div>
+            ) : scan ? (
+              <p className="rounded-lg bg-surface-2 p-3 text-xs text-fg-muted">No captured image available for this run.</p>
+            ) : null
+          )}
           {eligible ? (
             summaryLoading && !summary ? (
               <Skeleton className="h-16" />
