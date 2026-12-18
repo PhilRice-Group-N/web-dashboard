@@ -10,7 +10,8 @@
  * Errors follow the backend's envelope `{ error, message, request_id, details }` (app/errors.py).
  */
 export const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
-export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== 'false'
+export const IS_MOCK_AUTH = import.meta.env.DEV && import.meta.env.VITE_AUTH_MODE === 'mock'
+export const USE_MOCKS = IS_MOCK_AUTH || import.meta.env.VITE_USE_MOCKS !== 'false'
 
 /**
  * Where each area of the dashboard gets its data. `live` areas use the api-server when mocks are off; the
@@ -60,9 +61,12 @@ export const setUnauthorizedHandler = (fn: () => void) => {
 }
 
 async function send(path: string, init: RequestInit & { auth?: boolean }): Promise<Response> {
+  if (IS_MOCK_AUTH) {
+    throw new ApiError('Mock mode is offline and cannot reach the real API.', 0, 'mock_mode_offline')
+  }
   const { auth = true, headers, ...rest } = init
   const h = new Headers(headers)
-  if (auth) {
+  if (auth && !IS_MOCK_AUTH) {
     const token = await tokenProvider()
     if (token) h.set('Authorization', `Bearer ${token}`)
   }

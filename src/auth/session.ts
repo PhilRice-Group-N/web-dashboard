@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { ApiError, request, setTokenProvider, setUnauthorizedHandler } from '@/api/http'
+import { queryClient } from '@/lib/queryClient'
 import type { AuthProvider } from './provider'
 import type { AuthNotice, Me, SessionState } from './types'
 
@@ -22,6 +23,15 @@ export const useSession = create<SessionStore>()((set) => ({ state: { status: 'l
 
 let provider: AuthProvider | null = null
 let inflight: Promise<SessionState> | null = null
+let lastUserId: string | null = null
+
+function clearAuthState() {
+  queryClient.clear()
+  if (typeof localStorage === 'undefined') return
+  for (const key of Object.keys(localStorage)) {
+    if (key.startsWith('gv-mock-')) localStorage.removeItem(key)
+  }
+}
 
 export const getProvider = () => {
   if (!provider) throw new Error('Auth provider not configured')
@@ -85,6 +95,13 @@ export function resolveSession(force = false): Promise<SessionState> {
   const p = getProvider()
   inflight ??= check(p, force)
     .then((state) => {
+      if (state.status === 'active') {
+        if (lastUserId !== null && lastUserId !== state.user.id) clearAuthState()
+        lastUserId = state.user.id
+      } else if (state.status === 'signed_out') {
+        if (lastUserId !== null) clearAuthState()
+        lastUserId = null
+      }
       useSession.getState().set(state)
       return state
     })
@@ -102,6 +119,8 @@ export function sessionReady(): Promise<SessionState> {
 
 export async function signOut(notice: AuthNotice = 'signed_out') {
   await getProvider().signOut()
+  lastUserId = null
+  clearAuthState()
   useSession.getState().set({ status: 'signed_out', notice })
 }
 
