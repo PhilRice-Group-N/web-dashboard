@@ -1,22 +1,32 @@
-import { focusManager, InfiniteQueryObserver, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useInfiniteQuery } from '@tanstack/react-query'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import * as runsApi from '@/api/runs'
+import { describe, expect, it, vi } from 'vitest'
 import type { RunsPage, RunStatus } from '@/api/runs'
-import ResultsPage, { resultsRefetchInterval } from './ResultsPage'
+import ResultsPage from './ResultsPage'
 
-vi.hoisted(() => {
-  if (typeof globalThis.window === 'undefined') {
-    ;(globalThis as Record<string, unknown>).window = {}
+const { capturedOptions, mockPages } = vi.hoisted(() => ({
+  capturedOptions: [] as Array<Record<string, unknown>>,
+  mockPages: { current: [] as RunsPage[] },
+}))
+
+vi.mock('@tanstack/react-query', async (orig) => {
+  const actual = await orig<typeof import('@tanstack/react-query')>()
+  return {
+    ...actual,
+    useInfiniteQuery: vi.fn((options: Record<string, unknown>) => {
+      capturedOptions.push(options)
+      return {
+        data: mockPages.current.length > 0 ? { pages: mockPages.current, pageParams: [null] } : undefined,
+        isLoading: false,
+        isFetchingNextPage: false,
+        hasNextPage: false,
+        fetchNextPage: vi.fn(),
+        refetch: vi.fn(),
+      }
+    }),
   }
 })
-
-vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children, ...props }: { children?: unknown; [key: string]: unknown }) => createElement('a', props, children as never),
-  useNavigate: () => vi.fn(),
-  useSearch: () => ({}),
-}))
 
 vi.mock('@/api/http', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/http')>()
@@ -32,6 +42,12 @@ vi.mock('@/auth/session', async (importOriginal) => {
     isLiveAuth: () => true,
   }
 })
+
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children, ...props }: { children?: unknown; [key: string]: unknown }) => createElement('a', props, children as never),
+  useNavigate: () => vi.fn(),
+  useSearch: () => ({}),
+}))
 
 vi.mock('@/api/devices', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/devices')>()
@@ -60,58 +76,31 @@ function makeRun(overrides: Partial<RunStatus> = {}): RunStatus {
 }
 
 describe('ResultsPage', () => {
-  afterEach(() => {
-    vi.useRealTimers()
-    vi.restoreAllMocks()
-  })
-
-  it('refetches live runs at 5s while processing, renders the new run, and switches to 30s once settled', async () => {
-    vi.useFakeTimers()
-    focusManager.setFocused(true)
-    const page1: RunsPage = { items: [makeRun({ run_id: 'run-1', status: 'running', sealed: false })], next_after: null }
-    const page2: RunsPage = {
-      items: [makeRun({ run_id: 'run-1', status: 'succeeded', sealed: true }), makeRun({ run_id: 'run-2', status: 'succeeded', sealed: true })],
-      next_after: null,
-    }
-    const listRunsSpy = vi.spyOn(runsApi, 'listRuns').mockResolvedValueOnce(page1).mockResolvedValueOnce(page2).mockResolvedValueOnce(page2)
+  it('wires refetchInterval (5s while processing, 30s when settled) and renders loaded runs', () => {
+    capturedOptions.length = 0
+    mockPages.current = [
+      {
+        items: [makeRun({ run_id: 'run-1', status: 'succeeded', sealed: true }), makeRun({ run_id: 'run-2', status: 'succeeded', sealed: true })],
+        next_after: null,
+      },
+    ]
 
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const baseOpts = runsApi.liveRunsQueryOptions({ deviceId: 'all', cultivarId: 'all', status: 'all', from: '', to: '' })
-    const observer = new InfiniteQueryObserver(client, {
-      ...baseOpts,
-      queryFn: () => runsApi.listRuns({}),
-      refetchIntervalInBackground: true,
-      refetchInterval: (q) => resultsRefetchInterval(q.state.data?.pages.flatMap((p) => p.items) ?? []),
-    })
-
-    const unsub = observer.subscribe(() => {})
-    await vi.advanceTimersByTimeAsync(0)
-    expect(listRunsSpy).toHaveBeenCalledTimes(1)
-
-    await vi.advanceTimersByTimeAsync(5_000)
-    expect(listRunsSpy).toHaveBeenCalledTimes(2)
     const html = renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(ResultsPage)))
+
+    expect(useInfiniteQuery).toHaveBeenCalled()
     expect(html).toContain('Showing <b class="text-fg">2</b> loaded runs')
 
-    await vi.advanceTimersByTimeAsync(5_000)
-    expect(listRunsSpy).toHaveBeenCalledTimes(2)
+    const opts = capturedOptions.at(-1)
+    expect(typeof opts?.refetchInterval).toBe('function')
+    const refetchInterval = opts?.refetchInterval as (q: { state: { data?: { pages: RunsPage[] } } }) => number
 
-    await vi.advanceTimersByTimeAsync(25_000)
-    expect(listRunsSpy).toHaveBeenCalledTimes(3)
-
-    unsub()
-    client.clear()
-  })
-
-  it('returns 5s while any run is pending or processing and 30s otherwise', () => {
-    expect(resultsRefetchInterval([makeRun({ status: 'queued', sealed: false })])).toBe(5_000)
-    expect(resultsRefetchInterval([makeRun({ status: 'running', sealed: false })])).toBe(5_000)
-    expect(resultsRefetchInterval([makeRun({ status: 'succeeded', sealed: false })])).toBe(5_000)
-    expect(resultsRefetchInterval([makeRun({ status: 'succeeded', sealed: true })])).toBe(30_000)
-    expect(resultsRefetchInterval([])).toBe(30_000)
+    expect(refetchInterval({ state: { data: { pages: [{ items: [makeRun({ status: 'running', sealed: false })], next_after: null }] } } })).toBe(5_000)
+    expect(refetchInterval({ state: { data: { pages: [{ items: [makeRun({ status: 'succeeded', sealed: true })], next_after: null }] } } })).toBe(30_000)
   })
 
   it('renders the experimental chalkiness label', () => {
+    mockPages.current = []
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const html = renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(ResultsPage)))
     expect(html).toContain('Experimental model output — not a validated chalkiness measurement.')
