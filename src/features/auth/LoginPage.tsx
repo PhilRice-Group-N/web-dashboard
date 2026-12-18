@@ -29,7 +29,7 @@ export default function LoginPage() {
   const { redirect } = useSearch({ from: '/_auth/login' })
   const notice = useSession((s) => (s.state.status === 'signed_out' ? s.state.notice : null))
   const [error, setError] = useState<string | null>(null)
-  const [scenario, setScenario] = useState<MockScenario>(() => (AUTH_MODE === 'mock' ? getMockScenario() : 'admin'))
+  const [scenario, setScenario] = useState<MockScenario>(() => (AUTH_MODE === 'mock' ? getMockScenario() : 'operator'))
   const {
     register,
     handleSubmit,
@@ -84,7 +84,7 @@ export default function LoginPage() {
       corner={
         AUTH_MODE === 'mock' && (
           <details className="w-full max-w-md rounded-xl border border-dashed border-border bg-surface text-[11px] text-fg-muted shadow-[0_10px_30px_rgba(30,51,38,0.12)] sm:fixed sm:right-4 sm:bottom-4 sm:z-30 sm:m-0 sm:max-w-72">
-            <summary className="flex min-h-11 cursor-pointer items-center px-3 text-xs font-semibold text-fg">Demo mode</summary>
+            <summary className="flex min-h-11 cursor-pointer items-center px-3 text-xs font-semibold text-fg">MOCK MODE</summary>
             <div className="px-3 pb-3">
               <label htmlFor="mock-scenario" className="font-semibold text-fg">
                 Demo account (no Supabase configured)

@@ -39,7 +39,7 @@ const read = (): MockSession | null => {
   }
 }
 
-export const getMockScenario = (): MockScenario => (localStorage.getItem(SCENARIO_KEY) as MockScenario | null) ?? 'admin'
+export const getMockScenario = (): MockScenario => (localStorage.getItem(SCENARIO_KEY) as MockScenario | null) ?? 'operator'
 export const setMockScenario = (s: MockScenario) => localStorage.setItem(SCENARIO_KEY, s)
 
 /**

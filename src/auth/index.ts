@@ -10,15 +10,23 @@ export { getProvider, resolveSession, sessionReady, signOut, useCurrentUser, use
 const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
 
-/** Supabase when a project is configured, otherwise the fixture-backed mock. */
-export const AUTH_MODE: 'supabase' | 'mock' = url && key ? 'supabase' : 'mock'
+/** Real Supabase auth by default; mock only in dev when explicitly opted in. */
+export const AUTH_MODE: 'supabase' | 'mock' =
+  import.meta.env.DEV && import.meta.env.VITE_AUTH_MODE === 'mock' ? 'mock' : 'supabase'
 
 let started: Promise<void> | null = null
 
 /** Configures the provider and runs the first session check. Safe to call repeatedly. */
 export function startAuth() {
   started ??= (async () => {
-    configureAuth(AUTH_MODE === 'supabase' ? await createSupabaseProvider(url!, key!) : createMockProvider())
+    if (AUTH_MODE === 'supabase') {
+      if (!url || !key) {
+        throw new Error('Supabase auth is not configured (missing VITE_SUPABASE_URL or VITE_SUPABASE_PUBLISHABLE_KEY).')
+      }
+      configureAuth(await createSupabaseProvider(url, key))
+    } else {
+      configureAuth(createMockProvider())
+    }
     await resolveSession()
   })().catch((e: unknown) => {
     // e.g. the Supabase chunk failed to load on a bad connection: let the next navigation try again

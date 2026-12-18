@@ -442,7 +442,7 @@ export const DOCS: DocPage[] = [
       { t: 'code', text: '{ "error": "version_conflict", "message": "…", "request_id": "…", "details": { … } }' },
       h2('Running locally'),
       list(
-        'VITE_USE_MOCKS is on by default. Set it to false to use the real server.',
+        'VITE_AUTH_MODE=real is the default; set VITE_AUTH_MODE=mock in dev for mock auth, and VITE_USE_MOCKS=false for the real server.',
         'In development, /v1 is proxied to VITE_API_PROXY_TARGET (http://127.0.0.1:8000 by default), so no CORS setup is needed.',
       ),
     ],
