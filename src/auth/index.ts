@@ -11,8 +11,7 @@ const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
 
 /** Real Supabase auth by default; mock only in dev when explicitly opted in. */
-export const AUTH_MODE: 'supabase' | 'mock' =
-  import.meta.env.DEV && import.meta.env.VITE_AUTH_MODE === 'mock' ? 'mock' : 'supabase'
+export const AUTH_MODE: 'supabase' | 'mock' = import.meta.env.DEV && import.meta.env.VITE_AUTH_MODE === 'mock' ? 'mock' : 'supabase'
 
 let started: Promise<void> | null = null
 

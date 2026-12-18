@@ -21,8 +21,7 @@ describe('SEC-ADMIN-WD auth mode & mock isolation', () => {
         },
         {
           ownKeys: () => [...store.keys()],
-          getOwnPropertyDescriptor: (_t, k) =>
-            typeof k === 'string' && store.has(k) ? { enumerable: true, configurable: true } : undefined,
+          getOwnPropertyDescriptor: (_t, k) => (typeof k === 'string' && store.has(k) ? { enumerable: true, configurable: true } : undefined),
         },
       ),
     )
