@@ -60,7 +60,7 @@ describe('SEC-ADMIN-WD auth mode & mock isolation', () => {
     await expect(mod.startAuth()).rejects.toThrow(/Supabase auth is not configured/)
   })
 
-  it('forces USE_MOCKS=true and never sends Authorization header in mock mode', async () => {
+  it('forces USE_MOCKS=true and blocks request, requestBlob, and getHealth from calling fetch in mock mode', async () => {
     vi.resetModules()
     vi.stubEnv('DEV', true)
     vi.stubEnv('VITE_AUTH_MODE', 'mock')
@@ -70,13 +70,33 @@ describe('SEC-ADMIN-WD auth mode & mock isolation', () => {
     vi.stubGlobal('fetch', fetchSpy)
 
     const http = await import('@/api/http')
+    const api = await import('@/api/index')
     expect(http.USE_MOCKS).toBe(true)
+    expect(http.IS_MOCK_AUTH).toBe(true)
     http.setTokenProvider(() => 'secret-token')
+
+    await expect(http.request('/v1/test')).rejects.toMatchObject({ status: 0, code: 'mock_mode_offline' })
+    await expect(http.requestBlob('/v1/test')).rejects.toMatchObject({ status: 0, code: 'mock_mode_offline' })
+    await expect(api.getHealth()).rejects.toMatchObject({ status: 0, code: 'mock_mode_offline' })
+    expect(fetchSpy).toHaveBeenCalledTimes(0)
+  })
+
+  it('sends Authorization header in real mode', async () => {
+    vi.resetModules()
+    vi.stubEnv('DEV', true)
+    vi.stubEnv('VITE_AUTH_MODE', 'real')
+
+    const fetchSpy = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchSpy)
+
+    const http = await import('@/api/http')
+    expect(http.IS_MOCK_AUTH).toBe(false)
+    http.setTokenProvider(() => 'real-token')
     await http.request('/v1/test')
 
     expect(fetchSpy).toHaveBeenCalledTimes(1)
     const headers = fetchSpy.mock.calls[0]![1]?.headers as Headers
-    expect(headers.get('Authorization')).toBeNull()
+    expect(headers.get('Authorization')).toBe('Bearer real-token')
   })
 
   it('clears queryClient and gv-mock-* storage on signOut and user change', async () => {

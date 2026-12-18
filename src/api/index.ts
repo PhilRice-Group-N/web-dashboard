@@ -8,7 +8,7 @@ import { FACTORS, GRADES, type Factor, type Grade } from '@/lib/grading'
 import { sleep } from '@/lib/utils'
 import { cultivarLabel } from '@/lib/cultivar'
 import { listDevices } from './devices'
-import { API_BASE, ApiError, USE_MOCKS } from './http'
+import { API_BASE, ApiError, IS_MOCK_AUTH, USE_MOCKS } from './http'
 import { getRunSummary, isRunSummaryEligible, listRuns, loadLiveScan, localTodayStartIso, type RunCultivar } from './runs'
 import { REPLAY_DEVICE_ID } from './util'
 import { useSession } from '@/auth/session'
@@ -31,6 +31,9 @@ const latency = () => sleep(180 + Math.random() * 220)
  * so that case is returned as data (status "degraded") rather than thrown.
  */
 export async function getHealth(): Promise<HealthResponse> {
+  if (IS_MOCK_AUTH) {
+    throw new ApiError('Mock mode is offline and cannot reach the real API.', 0, 'mock_mode_offline')
+  }
   let res: Response
   try {
     res = await fetch(`${API_BASE}/v1/health`, { headers: { Accept: 'application/json' } })

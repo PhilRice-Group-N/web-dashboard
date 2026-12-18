@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { getHealth, USE_MOCKS } from '@/api'
-import { DATA_SOURCES } from '@/api/http'
+import { DATA_SOURCES, IS_MOCK_AUTH } from '@/api/http'
 import { cn } from '@/lib/utils'
 
 /**
@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
  * areas use the real server and which still use demo data.
  */
 export function BackendStatus() {
-  const enabled = import.meta.env.DEV || !USE_MOCKS
+  const enabled = !IS_MOCK_AUTH && (import.meta.env.DEV || !USE_MOCKS)
   const { data, isError, isPending } = useQuery({ queryKey: ['health'], queryFn: getHealth, enabled, refetchInterval: 30_000, retry: false })
   if (!enabled) return null
 
