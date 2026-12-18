@@ -359,6 +359,7 @@ function ChalkinessCard({ scan }: { scan: Scan }) {
   return (
     <Card className="p-4 sm:p-5">
       <div className="eyebrow mb-1">Chalkiness · threshold {CHALKY_THRESHOLD.toFixed(2)}</div>
+      <p className="mb-3 text-xs text-fg-muted">Experimental model output — not a validated chalkiness measurement.</p>
       <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
         <div>
           <ChalkPct pct={c.count_chalky_pct} className="font-serif text-5xl font-normal" />

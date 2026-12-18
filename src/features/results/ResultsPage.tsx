@@ -29,6 +29,15 @@ import { LiveRunPreview, ScanPreview } from './ScanPreview'
 
 const LIVE = !USE_MOCKS
 
+export function resultsRefetchInterval(runs: Pick<RunStatus, 'status' | 'sealed'>[]): number {
+  return runs.some((r) => {
+    const s = mapRunStatus(r)
+    return s === 'pending' || s === 'processing'
+  })
+    ? 5_000
+    : 30_000
+}
+
 export default function ResultsPage() {
   return LIVE ? <LiveResultsPage /> : <DemoResultsPage />
 }
@@ -55,8 +64,8 @@ function LiveResultsPage() {
   const [to, setTo] = useState('')
   const [previewId, setPreviewId] = useState<string | null>(null)
 
-  const runsQuery = useInfiniteQuery(
-    liveRunsQueryOptions({
+  const runsQuery = useInfiniteQuery({
+    ...liveRunsQueryOptions({
       deviceId,
       cultivarId,
       status: runStatus,
@@ -65,7 +74,8 @@ function LiveResultsPage() {
       sampleId: sample,
       sessionId: session,
     }),
-  )
+    refetchInterval: (q) => resultsRefetchInterval(q.state.data?.pages.flatMap((p) => p.items) ?? []),
+  })
 
   const allLoadedRuns = useMemo(() => runsQuery.data?.pages.flatMap((p) => p.items) ?? [], [runsQuery.data])
 
@@ -172,6 +182,7 @@ function LiveResultsPage() {
     <>
       <Topbar title="Results" subtitle="Chalkiness results from runs recorded on the server." hideRegion />
       <PageBody>
+        <p className="text-xs text-fg-muted">Experimental model output — not a validated chalkiness measurement.</p>
         <LiveSummary summary={liveSummary} failedLoadedCount={failedInLoaded} />
 
         <Card>
@@ -575,6 +586,7 @@ function DemoResultsPage() {
     <>
       <Topbar title="Results" subtitle="Chalkiness results from every device in your fleet." />
       <PageBody>
+        <p className="text-xs text-fg-muted">Experimental model output — not a validated chalkiness measurement.</p>
         <DemoSummary summary={summary} />
 
         <Card>
